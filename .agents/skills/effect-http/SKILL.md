@@ -1,6 +1,6 @@
 ---
 name: effect-http
-description: Migrate Hono import paths to Effect 4 or use @totto2727/effect-http to negotiate content, cache public responses, apply HTTP preconditions, or protect standalone Effect HTTP routes with CSRF and security headers.
+description: Migrate Hono import paths to Effect 4, design shared non-functional HTTP policy and input schemas, or use @totto2727/effect-http for negotiation, caching, preconditions, CSRF, and security headers.
 ---
 
 # Standalone HTTP policies for Effect
@@ -13,6 +13,7 @@ Choose the pure helper when the application already has headers or a response, a
 - [Evaluate request preconditions](references/standalone-policies.md#validators-and-preconditions) before a write, or apply validators to a read response.
 - [Reject unsafe cross-origin requests and set security headers](references/standalone-policies.md#csrf-and-security-headers), including headers on denied responses.
 - [Compose conditional handling with compression](references/standalone-policies.md#order-and-service-ownership) and provide runtime services at startup.
+- [Centralize non-functional constraints](references/non-functional-constraints.md): put ingress budgets in middleware, field constraints in shared schemas, and platform limits under the platform owner's control.
 
 Leave routing and static-file service to Effect, and rendering, Flight, and Server Functions to the application framework.
 For a Hono migration, start with the [migration guide](references/hono-to-effect/README.md) and its [complete import-path map](references/hono-to-effect/import-paths.md).
