@@ -52,6 +52,8 @@ Same-origin `POST /echo` returns its request body; untrusted cross-site writes r
 - Origin checks and response security headers for browser-facing routes.
 - ESM subpath exports with TypeScript declarations.
 
+See [non-functional requirements](./docs/non-functional-requirements.md) for parser limits, response budgets, and the limits applications must configure separately.
+
 ## Prerequisites
 
 - **Node.js 24 or newer** and an ESM project.

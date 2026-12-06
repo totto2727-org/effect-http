@@ -1,6 +1,6 @@
+import { describe, expect, it } from '@effect/vitest'
 import { Context, Effect, Result, Schema } from 'effect'
 import { Headers, HttpClientRequest, HttpEffect, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { describe, expect, it } from 'vite-plus/test'
 
 import * as Csrf from './csrf.ts'
 
@@ -160,52 +160,49 @@ describe('Csrf HTTP middleware', () => {
     )
     expect(response.status).toBe(403)
   })
-  it('accepts relative HTTP targets and honors an explicitly supplied HTTPS protocol without trusting forwarding headers', async () => {
-    const app = Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ status: 204 })))
-    const http = HttpServerRequest.fromClientRequest(
-      HttpClientRequest.post('/action', {
-        headers: { host: 'app.example', origin: 'http://app.example', 'x-forwarded-proto': 'https' },
-      }),
-    )
-    expect(
-      (await Effect.runPromise(app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, http)))).status,
-    ).toBe(204)
-    const https = HttpServerRequest.fromClientRequest(
-      HttpClientRequest.post('/action', { headers: { host: 'app.example', origin: 'https://app.example' } }),
-    ).modify({ protocol: 'https' })
-    expect(
-      (await Effect.runPromise(app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, https)))).status,
-    ).toBe(204)
-    expect(
-      (
-        await Effect.runPromise(
-          app.pipe(
-            Effect.provideService(
-              HttpServerRequest.HttpServerRequest,
-              https.modify({ headers: Headers.fromInput({ host: 'app.example', origin: 'https://evil.example' }) }),
-            ),
-          ),
-        )
-      ).status,
-    ).toBe(403)
-  })
-  it.each([
+  it.effect(
+    'accepts relative HTTP targets and honors an explicitly supplied HTTPS protocol without trusting forwarding headers',
+    Effect.fnUntraced(function* () {
+      const app = Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ status: 204 })))
+      const http = HttpServerRequest.fromClientRequest(
+        HttpClientRequest.post('/action', {
+          headers: { host: 'app.example', origin: 'http://app.example', 'x-forwarded-proto': 'https' },
+        }),
+      )
+      expect((yield* Effect.provideService(app, HttpServerRequest.HttpServerRequest, http)).status).toBe(204)
+      const https = HttpServerRequest.fromClientRequest(
+        HttpClientRequest.post('/action', { headers: { host: 'app.example', origin: 'https://app.example' } }),
+      ).modify({ protocol: 'https' })
+      expect((yield* Effect.provideService(app, HttpServerRequest.HttpServerRequest, https)).status).toBe(204)
+      expect(
+        (yield* Effect.provideService(
+          app,
+          HttpServerRequest.HttpServerRequest,
+          https.modify({ headers: Headers.fromInput({ host: 'app.example', origin: 'https://evil.example' }) }),
+        )).status,
+      ).toBe(403)
+    }),
+  )
+  it.effect.each([
     { url: '//evil.example/action', host: 'app.example', origin: 'http://app.example', status: 204 },
     { url: '//evil.example/action', host: 'app.example', origin: 'http://evil.example', status: 403 },
     { url: '/action', origin: 'http://localhost', status: 403 },
     { url: '/action', host: '[invalid', origin: 'http://app.example', status: 403 },
+    { url: 'ftp://app.example/action', host: 'app.example', origin: 'http://app.example', status: 403 },
+    { url: 'https://user@app.example/action', host: 'app.example', origin: 'https://app.example', status: 403 },
     { url: target, host: 'evil.example', origin: 'https://app.example', status: 204 },
     { url: target, host: 'evil.example', origin: 'https://evil.example', status: 403 },
     { url: target, origin: 'https://app.example', status: 204 },
-  ])('delegates request URL resolution without changing the trusted authority: %j', async (input) => {
-    const app = Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ status: 204 })))
-    const headers = { origin: input.origin, ...(input.host ? { host: input.host } : {}) }
-    const serverRequest = HttpServerRequest.fromClientRequest(HttpClientRequest.post(input.url, { headers }))
-    const response = await Effect.runPromise(
-      app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, serverRequest)),
-    )
-    expect(response.status).toBe(input.status)
-  })
+  ])(
+    'delegates request URL resolution without changing the trusted authority: %j',
+    Effect.fnUntraced(function* (input) {
+      const app = Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ status: 204 })))
+      const headers = { origin: input.origin, ...(input.host ? { host: input.host } : {}) }
+      const serverRequest = HttpServerRequest.fromClientRequest(HttpClientRequest.post(input.url, { headers }))
+      const response = yield* Effect.provideService(app, HttpServerRequest.HttpServerRequest, serverRequest)
+      expect(response.status).toBe(input.status)
+    }),
+  )
   it('retains wildcard Vary', async () => {
     const handler = HttpEffect.toWebHandler(
       Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ headers: { vary: 'Accept, *, origin' } }))),

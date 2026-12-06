@@ -44,19 +44,21 @@ export class ConfigError extends Data.TaggedError('ConfigError')<{
   readonly cause: Schema.SchemaError
 }> {}
 
-const HttpUrl = Schema.URLFromString.check(
+const HttpUrl = Schema.URL.check(
   Schema.makeFilter((url) => (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password),
 ).pipe(Schema.brand('CsrfHttpUrl'))
-const Origin = HttpUrl.check(Schema.makeFilter((url) => url.pathname === '/' && !url.search && !url.hash)).pipe(
-  Schema.decodeTo(Schema.String, {
-    decode: SchemaGetter.transform((url) => url.origin),
-    encode: SchemaGetter.forbiddenEncoding,
-  }),
-  Schema.brand('CsrfOrigin'),
-)
+const Origin = Schema.URLFromString.pipe(Schema.decodeTo(HttpUrl))
+  .check(Schema.makeFilter((url) => url.pathname === '/' && !url.search && !url.hash))
+  .pipe(
+    Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.transform((url) => url.origin),
+      encode: SchemaGetter.forbiddenEncoding,
+    }),
+    Schema.brand('CsrfOrigin'),
+  )
 type Origin = typeof Origin.Type
 const decodeUrl = Schema.decodeUnknownOption(Schema.URLFromString)
-const parseUrl = Schema.decodeUnknownOption(HttpUrl)
+const validateHttpUrl = Schema.decodeUnknownOption(HttpUrl)
 const decodeOrigin = Schema.decodeUnknownResult(Origin)
 const parseOrigin = (value: string): Option.Option<Origin> => Result.getSuccess(decodeOrigin(value))
 
@@ -72,9 +74,13 @@ const origins = (config: Config): HashSet.HashSet<Origin> =>
     HashSet.fromIterable,
   )
 
-const evaluate = (request: Request, allowedOrigins: HashSet.HashSet<Origin>): Decision => {
+const evaluate = (
+  request: Omit<Request, 'url'>,
+  allowedOrigins: HashSet.HashSet<Origin>,
+  resolveTarget: () => Option.Option<URL>,
+): Decision => {
   if (Array.contains(['GET', 'HEAD', 'OPTIONS'], String.toUpperCase(request.method))) return { allowed: true }
-  const target = parseUrl(request.url)
+  const target = Option.flatMap(resolveTarget(), validateHttpUrl)
   if (Option.isNone(target)) return { allowed: false, reason: 'invalid-target' }
   const origin = Predicate.isNullish(request.origin) ? Option.none<Origin>() : parseOrigin(request.origin)
   if (Predicate.isNotNullish(request.origin) && Option.isNone(origin))
@@ -97,7 +103,8 @@ const evaluate = (request: Request, allowedOrigins: HashSet.HashSet<Origin>): De
 }
 
 /** Pure CSRF decision. Invalid configuration throws ConfigError, invalid request proof is denied. */
-export const decide = (request: Request, config: Config = {}): Decision => evaluate(request, origins(config))
+export const decide = (request: Request, config: Config = {}): Decision =>
+  evaluate(request, origins(config), () => decodeUrl(request.url))
 
 const vary = (response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse => {
   const existing = pipe(response.headers['vary'] ?? '', String.split(','), Array.map(String.trim))
@@ -121,28 +128,17 @@ export const middleware = (config: Config = {}) => {
   return HttpMiddleware.make(<E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest
-      const url = pipe(
-        decodeUrl(request.originalUrl),
-        Option.match({
-          onSome: () => request.originalUrl,
-          onNone: () =>
-            Predicate.isNullish(request.headers['host'])
-              ? ''
-              : pipe(
-                  HttpServerRequest.toURL(request),
-                  Option.map((url) => url.href),
-                  Option.getOrElse(() => ''),
-                ),
-        }),
-      )
       const decision = evaluate(
         {
           method: request.method,
-          url,
           origin: request.headers['origin'],
           secFetchSite: request.headers['sec-fetch-site'],
         },
         allowedOrigins,
+        () =>
+          Option.orElse(decodeUrl(request.originalUrl), () =>
+            Predicate.isNullish(request.headers['host']) ? Option.none() : HttpServerRequest.toURL(request),
+          ),
       )
       if (!decision.allowed)
         return vary(HttpServerResponse.empty({ status: 403, headers: { 'cache-control': 'no-store' } }))

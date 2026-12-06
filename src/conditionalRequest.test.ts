@@ -1,28 +1,24 @@
-import { Data, DateTime, Effect, FileSystem, Layer, Option, Stream, String } from 'effect'
+import { describe, expect, expectTypeOf, it } from '@effect/vitest'
+import { Data, Effect, FileSystem, Layer, Stream, String } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import type * as Etag from 'effect/http/Etag'
 import * as Headers from 'effect/http/Headers'
 import * as HttpEffect from 'effect/http/HttpEffect'
 import * as HttpMiddleware from 'effect/http/HttpMiddleware'
 import * as HttpPlatform from 'effect/http/HttpPlatform'
+import type * as HttpServerRequest from 'effect/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/http/HttpServerResponse'
-import { describe, expect, expectTypeOf, it } from 'vite-plus/test'
 
 import * as ConditionalRequest from './conditionalRequest.ts'
-import * as HttpDate from './internal/httpDate.ts'
 
 const Tags = Data.taggedEnum<Etag.Etag>()
 const etag = Tags.Strong({ value: 'a,b' })
 
 describe('ConditionalRequest', () => {
-  it('distinguishes parsed values from unchecked input without breaking Effect interoperability', () => {
+  it('distinguishes parsed ETags from unchecked input without breaking Effect interoperability', () => {
     type ParsedEtag = NonNullable<ReturnType<typeof ConditionalRequest.parseEtag>>
-    type ParsedDate = Option.Option.Value<ReturnType<typeof HttpDate.parse>>
     expectTypeOf<ParsedEtag>().toExtend<Etag.Etag>()
     expectTypeOf<string>().not.toExtend<ParsedEtag['value']>()
-    expectTypeOf<ParsedDate>().toExtend<DateTime.Utc>()
-    expectTypeOf<DateTime.Utc>().not.toExtend<ParsedDate>()
-    expectTypeOf<string>().not.toExtend<ParsedDate>()
   })
   it('parses Effect tags and distinguishes weak and strong comparison', () => {
     expect(ConditionalRequest.parseEtag('W/"a,b"')).toEqual(Tags.Weak({ value: 'a,b' }))
@@ -136,20 +132,6 @@ describe('ConditionalRequest', () => {
       }),
     ).toBe('Proceed')
   })
-  it('uses the canonical Last-Modified date in a real conditional HTTP response', async () => {
-    const lastModified = 'Wed, 01 Jan 2025 00:00:00 GMT'
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 0 })(
-        Effect.succeed(HttpServerResponse.text('body', { headers: { 'last-modified': lastModified } })),
-      ).pipe(Effect.provide(Digest.layerWebCrypto)),
-    )
-    const request = (date: string) =>
-      handler(new Request('https://example.com/', { headers: { 'if-modified-since': date } }))
-    const matched = await request(lastModified)
-    expect(matched.status).toBe(304)
-    expect(matched.headers.get('last-modified')).toBe(lastModified)
-    expect((await request('Thu, 01 Jan 2025 00:00:00 GMT')).status).toBe(200)
-  })
   it.each(['Sat, 01 Jan 0000 00:00:00 GMT', 'Mon, 01 Jan 0001 00:00:00 GMT', 'Thu, 01 Jan 0099 00:00:00 GMT'])(
     'ignores low-year preconditions without broadening the accepted date grammar: %s',
     (value) => {
@@ -185,122 +167,195 @@ describe('ConditionalRequest', () => {
     expect(result.headers.get('content-encoding')).toBe(status === 304 ? 'gzip' : null)
     expect(await result.text()).toBe('')
   })
-  it('does not invent an empty-body tag for HEAD', async () => {
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 10 })(
-        Effect.succeed(HttpServerResponse.empty({ status: 200 })),
-      ).pipe(Effect.provide(Digest.layerWebCrypto)),
-    )
-    const response = await handler(
-      new Request('https://example.com/', {
-        method: 'HEAD',
-        headers: { 'if-none-match': '"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"' },
-      }),
-    )
-    expect(response.status).toBe(200)
-    expect(response.headers.get('etag')).toBeNull()
-  })
-  it('applies explicit validators on HEAD without hashing', async () => {
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 10 })(
-        Effect.succeed(HttpServerResponse.empty({ status: 200, headers: { etag: '"get-representation"' } })),
-      ).pipe(Effect.provide(Digest.layerWebCrypto)),
-    )
-    expect(
-      (
-        await handler(
-          new Request('https://example.com/', { method: 'HEAD', headers: { 'if-none-match': '"get-representation"' } }),
-        )
-      ).status,
-    ).toBe(304)
-  })
-  it('validates final representations after real Effect compression', async () => {
-    const platform = HttpPlatform.layer.pipe(Layer.provide(FileSystem.layerNoop({})))
-    const handler = HttpEffect.toWebHandler(
-      Effect.succeed(HttpServerResponse.text('compress me '.repeat(100))).pipe(
-        ConditionalRequest.middleware({ maxBodyBytes: 4096 }),
-        HttpMiddleware.compression({ minSize: 0, algorithms: ['gzip'] }),
-        Effect.provide(platform),
-        Effect.provide(Digest.layerWebCrypto),
-      ),
-    )
-    const identity = await handler(new Request('https://example.com/', { headers: { 'accept-encoding': 'identity' } }))
-    const tag = identity.headers.get('etag')
-    expect(tag).toMatch(/^"[a-f0-9]{64}"$/)
-    const compressed = await handler(
-      new Request('https://example.com/', { headers: { 'accept-encoding': 'gzip', 'if-none-match': tag ?? '' } }),
-    )
-    expect(compressed.status).toBe(200)
-    expect(compressed.headers.get('content-encoding')).toBe('gzip')
-    expect(compressed.headers.get('vary')).toContain('Accept-Encoding')
-    expect(compressed.headers.get('etag')).toBeNull()
-    expect((await compressed.arrayBuffer()).byteLength).toBeGreaterThan(0)
-    const unchanged = await handler(
-      new Request('https://example.com/', { headers: { 'accept-encoding': 'identity', 'if-none-match': tag ?? '' } }),
-    )
-    expect(unchanged.status).toBe(304)
-    expect(unchanged.headers.get('vary')).toContain('Accept-Encoding')
-  })
-  it('preserves compression metadata for explicit weak validators on real compressed304', async () => {
-    const platform = HttpPlatform.layer.pipe(Layer.provide(FileSystem.layerNoop({})))
-    const handler = HttpEffect.toWebHandler(
-      Effect.succeed(HttpServerResponse.text('compress me '.repeat(100), { headers: { etag: 'W/"shared"' } })).pipe(
-        ConditionalRequest.middleware({ maxBodyBytes: 4096 }),
-        HttpMiddleware.compression({ minSize: 0, algorithms: ['gzip'] }),
-        Effect.provide(platform),
-        Effect.provide(Digest.layerWebCrypto),
-      ),
-    )
-    const response = await handler(
-      new Request('https://example.com/', { headers: { 'accept-encoding': 'gzip', 'if-none-match': 'W/"shared"' } }),
-    )
-    expect(response.status).toBe(304)
-    expect(response.headers.get('content-encoding')).toBe('gzip')
-    expect(response.headers.get('vary')).toContain('Accept-Encoding')
-    expect(await response.text()).toBe('')
-  })
-  it('hashes bounded in-memory bytes with the caller-provided crypto service and preserves 304 metadata', async () => {
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 10 })(
-        Effect.succeed(
-          HttpServerResponse.text('hello', {
-            headers: { 'cache-control': 'public, max-age=60', vary: 'accept', 'content-location': '/x' },
-          }),
+})
+
+const TestHttpServices = Layer.merge(
+  Digest.layerWebCrypto,
+  HttpPlatform.layer.pipe(Layer.provide(FileSystem.layerNoop({}))),
+)
+type TestHttpServices = Layer.Success<typeof TestHttpServices>
+type HandlerRequirements = TestHttpServices | HttpServerRequest.HttpServerRequest
+const webHandler = Effect.fnUntraced(function* (
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, never, HandlerRequirements>,
+) {
+  const context = yield* Effect.context<TestHttpServices>()
+  const handler = HttpEffect.toWebHandlerWith<TestHttpServices, HandlerRequirements>(context)(app)
+  return (request: Request) => Effect.promise(() => handler(request))
+})
+
+const readText = (response: Response) => Effect.promise(() => response.text())
+
+it.layer(TestHttpServices)('ConditionalRequest HTTP middleware', (it) => {
+  it.effect(
+    'uses the canonical Last-Modified date in a real conditional HTTP response',
+    Effect.fnUntraced(function* () {
+      const lastModified = 'Wed, 01 Jan 2025 00:00:00 GMT'
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 0 })(
+          Effect.succeed(HttpServerResponse.text('body', { headers: { 'last-modified': lastModified } })),
         ),
-      ).pipe(Effect.provide(Digest.layerWebCrypto)),
-    )
-    const first = await handler(new Request('https://example.com/'))
-    const value = first.headers.get('etag')
-    expect(value).toMatch(/^"[a-f0-9]{64}"$/)
-    const response = await handler(new Request('https://example.com/', { headers: { 'if-none-match': value ?? '' } }))
-    expect(response.status).toBe(304)
-    expect(await response.text()).toBe('')
-    expect(response.headers.get('cache-control')).toBe('public, max-age=60')
-    expect(response.headers.get('vary')).toBe('accept')
-    expect(response.headers.get('content-location')).toBe('/x')
-    expect(response.headers.get('content-length')).toBeNull()
-  })
-  it('respects an existing validator', async () => {
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 1 })(
-        Effect.succeed(HttpServerResponse.text('hello', { headers: { etag: '"existing"' } })),
-      ).pipe(Effect.provide(Digest.layerWebCrypto)),
-    )
-    expect(
-      (await handler(new Request('https://example.com/', { headers: { 'if-none-match': '"existing"' } }))).status,
-    ).toBe(304)
-  })
-  it.each([
+      )
+      const request = (date: string) =>
+        handler(new Request('https://example.com/', { headers: { 'if-modified-since': date } }))
+      const matched = yield* request(lastModified)
+      expect(matched.status).toBe(304)
+      expect(matched.headers.get('last-modified')).toBe(lastModified)
+      expect((yield* request('Thu, 01 Jan 2025 00:00:00 GMT')).status).toBe(200)
+    }),
+  )
+  it.effect(
+    'gives a matching If-Match precedence over an older If-Unmodified-Since in HTTP responses',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 0 })(
+          Effect.succeed(
+            HttpServerResponse.text('body', {
+              headers: { etag: '"current"', 'last-modified': 'Wed, 01 Jan 2025 00:00:00 GMT' },
+            }),
+          ),
+        ),
+      )
+      const headers = { 'if-unmodified-since': 'Tue, 31 Dec 2024 00:00:00 GMT' }
+      const request = (headers: HeadersInit) => handler(new Request('https://example.com/', { headers }))
+
+      const matched = yield* request({ ...headers, 'if-match': '"current"' })
+      expect(matched.status).toBe(200)
+      expect(yield* readText(matched)).toBe('body')
+
+      const outdated = yield* request(headers)
+      expect(outdated.status).toBe(412)
+      expect(yield* readText(outdated)).toBe('')
+    }),
+  )
+  it.effect(
+    'does not invent an empty-body tag for HEAD',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 10 })(Effect.succeed(HttpServerResponse.empty({ status: 200 }))),
+      )
+      const response = yield* handler(
+        new Request('https://example.com/', {
+          method: 'HEAD',
+          headers: { 'if-none-match': '"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"' },
+        }),
+      )
+      expect(response.status).toBe(200)
+      expect(response.headers.get('etag')).toBeNull()
+    }),
+  )
+  it.effect(
+    'applies explicit validators on HEAD without hashing',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 10 })(
+          Effect.succeed(HttpServerResponse.empty({ status: 200, headers: { etag: '"get-representation"' } })),
+        ),
+      )
+      expect(
+        (yield* handler(
+          new Request('https://example.com/', { method: 'HEAD', headers: { 'if-none-match': '"get-representation"' } }),
+        )).status,
+      ).toBe(304)
+    }),
+  )
+  it.effect(
+    'validates final representations after real Effect compression',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        Effect.succeed(HttpServerResponse.text('compress me '.repeat(100))).pipe(
+          ConditionalRequest.middleware({ maxBodyBytes: 4096 }),
+          HttpMiddleware.compression({ minSize: 0, algorithms: ['gzip'] }),
+        ),
+      )
+      const identity = yield* handler(
+        new Request('https://example.com/', { headers: { 'accept-encoding': 'identity' } }),
+      )
+      const tag = identity.headers.get('etag')
+      expect(tag).toMatch(/^"[a-f0-9]{64}"$/)
+      const compressed = yield* handler(
+        new Request('https://example.com/', { headers: { 'accept-encoding': 'gzip', 'if-none-match': tag ?? '' } }),
+      )
+      expect(compressed.status).toBe(200)
+      expect(compressed.headers.get('content-encoding')).toBe('gzip')
+      expect(compressed.headers.get('vary')).toContain('Accept-Encoding')
+      expect(compressed.headers.get('etag')).toBeNull()
+      expect((yield* Effect.promise(() => compressed.arrayBuffer())).byteLength).toBeGreaterThan(0)
+      const unchanged = yield* handler(
+        new Request('https://example.com/', { headers: { 'accept-encoding': 'identity', 'if-none-match': tag ?? '' } }),
+      )
+      expect(unchanged.status).toBe(304)
+      expect(unchanged.headers.get('vary')).toContain('Accept-Encoding')
+    }),
+  )
+  it.effect(
+    'preserves compression metadata for explicit weak validators on a compressed 304',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        Effect.succeed(HttpServerResponse.text('compress me '.repeat(100), { headers: { etag: 'W/"shared"' } })).pipe(
+          ConditionalRequest.middleware({ maxBodyBytes: 4096 }),
+          HttpMiddleware.compression({ minSize: 0, algorithms: ['gzip'] }),
+        ),
+      )
+      const response = yield* handler(
+        new Request('https://example.com/', { headers: { 'accept-encoding': 'gzip', 'if-none-match': 'W/"shared"' } }),
+      )
+      expect(response.status).toBe(304)
+      expect(response.headers.get('content-encoding')).toBe('gzip')
+      expect(response.headers.get('vary')).toContain('Accept-Encoding')
+      expect(yield* readText(response)).toBe('')
+    }),
+  )
+  it.effect(
+    'hashes bounded in-memory bytes with the caller-provided crypto service and preserves 304 metadata',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 10 })(
+          Effect.succeed(
+            HttpServerResponse.text('hello', {
+              headers: { 'cache-control': 'public, max-age=60', vary: 'accept', 'content-location': '/x' },
+            }),
+          ),
+        ),
+      )
+      const first = yield* handler(new Request('https://example.com/'))
+      const value = first.headers.get('etag')
+      expect(value).toMatch(/^"[a-f0-9]{64}"$/)
+      const response = yield* handler(
+        new Request('https://example.com/', { headers: { 'if-none-match': value ?? '' } }),
+      )
+      expect(response.status).toBe(304)
+      expect(yield* readText(response)).toBe('')
+      expect(response.headers.get('cache-control')).toBe('public, max-age=60')
+      expect(response.headers.get('vary')).toBe('accept')
+      expect(response.headers.get('content-location')).toBe('/x')
+      expect(response.headers.get('content-length')).toBeNull()
+    }),
+  )
+  it.effect(
+    'respects an existing validator',
+    Effect.fnUntraced(function* () {
+      const handler = yield* webHandler(
+        ConditionalRequest.middleware({ maxBodyBytes: 1 })(
+          Effect.succeed(HttpServerResponse.text('hello', { headers: { etag: '"existing"' } })),
+        ),
+      )
+      expect(
+        (yield* handler(new Request('https://example.com/', { headers: { 'if-none-match': '"existing"' } }))).status,
+      ).toBe(304)
+    }),
+  )
+  it.effect.each([
     HttpServerResponse.text('oversized'),
     HttpServerResponse.stream(Stream.make(new Uint8Array([1]))),
     HttpServerResponse.formData(new FormData()),
     HttpServerResponse.raw('raw'),
-  ])('does not hash excluded body %#', async (response) => {
-    const handler = HttpEffect.toWebHandler(
-      ConditionalRequest.middleware({ maxBodyBytes: 1 })(Effect.succeed(response)).pipe(
-        Effect.provide(Digest.layerWebCrypto),
-      ),
-    )
-    expect((await handler(new Request('https://example.com/'))).headers.get('etag')).toBeNull()
-  })
+  ])(
+    'does not hash excluded body %#',
+    Effect.fnUntraced(function* (response) {
+      const handler = yield* webHandler(ConditionalRequest.middleware({ maxBodyBytes: 1 })(Effect.succeed(response)))
+      const result = yield* handler(new Request('https://example.com/'))
+      expect(result.headers.get('etag')).toBeNull()
+      yield* Effect.promise(() => result.arrayBuffer())
+    }),
+  )
 })
