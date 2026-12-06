@@ -4,17 +4,21 @@ import { HttpMiddleware, HttpServerResponse } from 'effect/http'
 /** Static CSP only. Generate application-specific randomness outside this module. */
 export type ContentSecurityPolicy = Partial<Readonly<Record<CspDirective, Readonly<string[]>>>>
 
-/* oxlint-disable rules/no-readonly -- The exported interface preserves declaration merging and immutable options. */
 export interface Config {
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly frameOptions?: typeof FrameOptions.Type | false
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly referrerPolicy?: typeof ReferrerPolicy.Type | false
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly crossOriginOpenerPolicy?: typeof CrossOriginOpenerPolicy.Type | false
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly crossOriginResourcePolicy?: typeof CrossOriginResourcePolicy.Type | false
   /** Opt in only when the deployment is HTTPS-only. maxAge is an integer number of seconds. */
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly hsts?: { readonly maxAge: number; readonly includeSubDomains?: boolean; readonly preload?: boolean }
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
   readonly contentSecurityPolicy?: ContentSecurityPolicy
 }
-/* oxlint-enable rules/no-readonly */
 
 export class ConfigError extends Data.TaggedError('ConfigError')<{ message?: string }> {
   public constructor(message?: string) {

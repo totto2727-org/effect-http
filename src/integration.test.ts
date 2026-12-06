@@ -10,7 +10,6 @@ import * as CacheControl from './cache-control.ts'
 import * as ConditionalRequest from './conditional-request.ts'
 import * as Csrf from './csrf.ts'
 import * as ResponseCache from './response-cache.ts'
-// oxlint-disable-next-line import/max-dependencies -- This integration test verifies all six HTTP utilities together.
 import * as SecureHeaders from './secure-headers.ts'
 
 type WebHandler = (request: Request) => Promise<Response>

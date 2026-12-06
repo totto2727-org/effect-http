@@ -14,21 +14,23 @@ import {
 } from 'effect'
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 
-/* oxlint-disable rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs. */
 export interface Config {
   /** Additional exact HTTP(S) origins. Paths, credentials, query strings, and fragments are rejected after URL normalization. */
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
   readonly allowedOrigins?: readonly string[]
 }
 
 export interface Request {
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
   readonly method: string
   /** Absolute request target URL, obtained without trusting forwarded headers. */
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
   readonly url: string
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
   readonly origin?: string | undefined
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
   readonly secFetchSite?: string | undefined
 }
-
-/* oxlint-enable rules/no-readonly */
 
 export type Decision =
   | Readonly<{ allowed: true }>

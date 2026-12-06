@@ -2,23 +2,34 @@
 import { Array, Data, Effect, Option, Predicate, Record, Result, Schema, String } from 'effect'
 import { HttpServerResponse } from 'effect/http'
 
-/* oxlint-disable rules/no-readonly -- The exported interface preserves declaration merging and immutable directives. */
 export interface Directives {
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly public?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly private?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly noCache?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly noStore?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly mustRevalidate?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly proxyRevalidate?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly immutable?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly noTransform?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly onlyIfCached?: boolean
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly maxAge?: number
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly sMaxAge?: number
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly minFresh?: number
+  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable directives.
   readonly maxStale?: number | true
 }
-/* oxlint-enable rules/no-readonly */
 
 export class ParseError extends Data.TaggedError('CacheControlParseError')<{ reason: string }> {}
 export class ConfigError extends Data.TaggedError('CacheControlConfigError')<{ message: string }> {}

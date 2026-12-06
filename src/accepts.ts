@@ -24,19 +24,23 @@ export class ParseError extends Data.TaggedError('AcceptsParseError')<{
   reason: string
 }> {}
 
-/* oxlint-disable rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results. */
 export interface Preference {
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly value: PreferenceValue
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly parameters: Readonly<Record<string, ParameterText>>
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly quality: QualityValue
 }
 
 export interface Parsed {
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly kind: Kind
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly missing: boolean
+  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
   readonly preferences: readonly Preference[]
 }
-/* oxlint-enable rules/no-readonly */
 
 const names = {
   charset: 'accept-charset',
