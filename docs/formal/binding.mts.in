@@ -1,0 +1,29 @@
+import * as Accepts from '@totto2727/effect-http/accepts'
+import * as CacheControl from '@totto2727/effect-http/cacheControl'
+import * as Conditional from '@totto2727/effect-http/conditionalRequest'
+import * as Csrf from '@totto2727/effect-http/csrf'
+import * as ResponseCache from '@totto2727/effect-http/responseCache'
+import * as Secure from '@totto2727/effect-http/secureHeaders'
+import { Effect } from 'effect'
+import { Digest } from 'effect/crypto'
+import { HttpEffect, HttpServerResponse } from 'effect/http'
+
+const cache = ResponseCache.make({ publicRoute: true, capacity: 1, ttlMilliseconds: 100, maxBodyBytes: 0, vary: [] })
+const routes = Effect.gen(function* () {
+  const { middleware, invalidateAll } = yield* cache
+  yield* invalidateAll
+  return HttpEffect.toWebHandler(Effect.gen(function* () {
+    yield* Accepts.negotiateEffect('language', ['en'])
+    return HttpServerResponse.empty()
+  }).pipe(CacheControl.middleware({ noStore: true }), middleware, Conditional.middleware({ maxBodyBytes: 0 }), Csrf.middleware(), Secure.middleware(), Effect.provide(Digest.layerWebCrypto), Effect.orDie))
+})
+void routes
+// @ts-expect-error A cache route requires an explicit public route promise.
+ResponseCache.make({ capacity: 1, ttlMilliseconds: 100, maxBodyBytes: 0, vary: [] })
+// @ts-expect-error No implicit digest implementation in final representation middleware.
+HttpEffect.toWebHandler(Conditional.middleware({ maxBodyBytes: 0 })(Effect.succeed(HttpServerResponse.empty())))
+// @ts-expect-error A missing/malformed header is not a fifth negotiation kind.
+Accepts.parse('unknown', undefined)
+// @ts-expect-error A raw string has not passed the parsed preference value boundary.
+const invalidRange: Accepts.Preference['value'] = 'en'
+void invalidRange

@@ -1,0 +1,69 @@
+fsl 5
+
+spec CacheRules {
+  enum Directive {
+    Flag, Seconds, MaxStale, Extension
+  }
+
+  enum Argument {
+    Bare, ValidSeconds, Overflow, Malformed
+  }
+
+  enum Verdict {
+    SetFlag, SetSeconds, BadMember, Duplicate, UnknownName, MissingValue, UnexpectedValue, InvalidSeconds, Skip, Eligible, ConfigTtl, SharedTtl, OriginTtl, ApparentAge, CorrectedAge
+  }
+
+  state {
+    verdict: Verdict
+  }
+
+  init {
+    verdict = Skip
+  }
+
+  // SRC: src/cacheControl.ts:62-119. Malformed raw values are rejected before duplicate names and seconds overflow is checked after directive arity.
+  @requirement("REQ-CACHERULES-001", "The first member error is chosen before visibility conflict is checked on the complete list")
+  action member(kind: Directive, argument: Argument, repeated: Bool) {
+    verdict = if argument == Malformed then BadMember else if repeated then Duplicate else
+    if kind == Extension then UnknownName else if kind == Flag then(if argument == Bare then SetFlag else UnexpectedValue) else
+    if argument == Bare then(if kind == MaxStale then SetFlag else MissingValue) else
+    if argument == Overflow then InvalidSeconds else SetSeconds
+  }
+
+  // SRC: src/responseCache.ts:89-136,194-205,219-221. The caller classifies each raw wire/body field separately.
+  @requirement("REQ-CACHERULES-002", "Only a resolved unblocked GET may consult shared storage")
+  action lookup(isGet: Bool, resolved: Bool, blocked: Bool) {
+    verdict = if isGet and resolved and not blocked then Eligible else Skip
+  }
+
+  @requirement("REQ-CACHERULES-003", "Store only successful bounded representations without cookies, expiry, or an undeclared Vary")
+  action admission(okStatus: Bool, hasCookie: Bool, hasExpires: Bool, boundedBody: Bool, eventStream: Bool, validVary: Bool) {
+    verdict = if okStatus and not hasCookie and not hasExpires and boundedBody and not eventStream and validVary then Eligible else Skip
+  }
+
+  // SRC: src/responseCache.ts:146-160,224-227. Use the selected seconds only as a cap on the configured TTL.
+  @requirement("REQ-CACHERULES-004", "Shared max-age takes precedence over ordinary max-age; absent lifetimes use configured TTL")
+  action lifetime(shared: Bool, specified: Bool) {
+    verdict = if shared then SharedTtl else if specified then OriginTtl else ConfigTtl
+  }
+
+  @requirement("REQ-CACHERULES-005", "Use the greater of apparent age and wire age plus nonnegative origin delay")
+  action selectAge(apparentGreater: Bool) {
+    verdict = if apparentGreater then ApparentAge else CorrectedAge
+  }
+
+  @requirement("REQ-CACHERULES-006", "Bad dates, age, restricted policy, exhausted lifetime or a changed generation preclude insertion")
+  action publish(policyAllows: Bool, validTime: Bool, positiveRemaining: Bool, current: Bool) {
+    verdict = if policyAllows and validTime and positiveRemaining and current then Eligible else Skip
+  }
+
+  @requirement("REQ-CACHERULES-007", "A valid admission and an out-of-range seconds error are reachable")
+  reachable admits {
+    verdict == Eligible
+  }
+
+  @requirement("REQ-CACHERULES-007", "A valid admission and an out-of-range seconds error are reachable")
+  reachable overflowRejected {
+    verdict == InvalidSeconds
+  }
+}

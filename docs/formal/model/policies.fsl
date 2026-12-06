@@ -1,0 +1,148 @@
+fsl 5
+
+spec PolicyDecisions {
+  enum Kind {
+    Media, Language, Encoding, Charset
+  }
+
+  enum Wire {
+    Missing, Blank, Wildcard, Refused, SpecificLow, Duplicate, Broken
+  }
+
+  enum Visibility {
+    Neither, Shared, Private, Both
+  }
+
+  enum Lifetime {
+    NoAge, QuotedAge, NegativeAge
+  }
+
+  enum TagList {
+    AbsentList, StrongEqual, WeakEqual, Different, BadList, Star
+  }
+
+  enum Limit {
+    NoDate, Earlier, Equal, Later, BadDate
+  }
+
+  enum Target {
+    SafeMethod, ValidTarget, BadTarget
+  }
+
+  enum Origin {
+    NoOrigin, BadOrigin, Same, Listed, Stranger
+  }
+
+  enum Site {
+    NoSite, SameOrigin, SameSite, CrossSite, BadSite
+  }
+
+  enum HstsAge {
+    Short, Year, InvalidAge
+  }
+
+  enum Csp {
+    Sources, Sandbox, Valueless
+  }
+
+  enum Tokens {
+    Empty, Source, NoneOnly, MixedNone, BadToken
+  }
+
+  enum Answer {
+    FirstOffer, SecondOffer, NoOffer, ParseFailure,
+    PublicOnly, PrivateOnly, OnlyAge, PublicAge, PrivateAge,
+    EmptyControl, BadControl, Conflict,
+    Proceed, NotModified, PreconditionFailed,
+    Allow, InvalidTarget, InvalidOrigin, UntrustedOrigin, Contradiction, MissingProof,
+    HstsAccepted, HstsInvalid, HstsPreload, CspAccepted, TokenInvalid, NeedSources, NeedEmpty, NoneMixed
+  }
+
+  // SRC: src/accepts.ts:193-285, src/cacheControl.ts:88-134, src/conditionalRequest.ts:95-123,
+  // src/csrf.ts:75-100, src/secureHeaders.ts:66-100,141-149
+  // Each action is an independent public call. Only its observed result persists.
+  state {
+    answer: Answer
+  }
+
+  init {
+    answer = Proceed
+  }
+
+  // SRC: src/accepts.ts:193-285. Two concrete offers with a different primary token.
+  // The second encoding offer is identity. SpecificLow lowers the first offer and gives both a wildcard.
+  @requirement("REQ-POLICY-001", "Offer selection respects missing, empty, refused, specific, duplicate and malformed ranges")
+  action negotiate(kind: Kind, wire: Wire) {
+    answer = if wire == Broken then ParseFailure else
+    if wire == Missing or wire == Wildcard then FirstOffer else
+    if wire == SpecificLow then SecondOffer else
+    if wire == Blank or wire == Duplicate then(if kind == Encoding then SecondOffer else NoOffer) else NoOffer
+  }
+
+  // SRC: src/cacheControl.ts:88-134. Visibility is a wire flag set and age is the final member if present.
+  @requirement("REQ-POLICY-002", "Cache directives reject malformed members before contradictory visibility")
+  action control(visibility: Visibility, age: Lifetime) {
+    answer = if age == NegativeAge then BadControl else
+    if visibility == Both then Conflict else
+    if visibility == Neither then(if age == NoAge then EmptyControl else OnlyAge) else
+    if visibility == Shared then(if age == NoAge then PublicOnly else PublicAge) else
+    if age == NoAge then PrivateOnly else PrivateAge
+  }
+
+  // SRC: src/conditionalRequest.ts:50-124. Current strong tag present. Date compares against the current modified second.
+  def listMatch(tags: TagList, strong: Bool, present: Bool) =
+    tags == StrongEqual or(tags == WeakEqual and not strong) or(tags == Star and present)
+
+  @requirement("REQ-POLICY-003", "Strong write prerequisites precede weak retrieval validation; a present list suppresses its paired date")
+  action preconditions(retrieval: Bool, present: Bool, ifMatch: TagList, unmodified: Limit, ifNone: TagList, modified: Limit) {
+    answer = if ifMatch != AbsentList and not listMatch(ifMatch, true, present) then PreconditionFailed else
+    if ifMatch == AbsentList and unmodified == Earlier then PreconditionFailed else
+    if listMatch(ifNone, false, present) then(if retrieval then NotModified else PreconditionFailed) else
+    if ifNone == AbsentList and retrieval and(modified == Equal or modified == Later) then NotModified else Proceed
+  }
+
+  // SRC: src/csrf.ts:75-100. Origins partition normalized inputs relative to one target and one extra allowed origin.
+  @requirement("REQ-POLICY-004", "Unsafe requests require trusted and noncontradictory evidence in decision order")
+  action originProof(target: Target, origin: Origin, site: Site) {
+    answer = if target == SafeMethod then Allow else if target == BadTarget then InvalidTarget else
+    if origin == BadOrigin then InvalidOrigin else if origin == Stranger then UntrustedOrigin else
+    if site == BadSite or(site == SameOrigin and origin == Listed) or(site == CrossSite and origin == Same) then Contradiction else
+    if origin == Same or origin == Listed or site == SameOrigin then Allow else MissingProof
+  }
+
+  // SRC: src/secureHeaders.ts:53-59,127-148. Structural failure takes precedence over preload prerequisites.
+  @requirement("REQ-POLICY-005", "Preload requires a valid age of at least a year and subdomains")
+  action hsts(age: HstsAge, subdomains: Bool, preload: Bool) {
+    answer = if age == InvalidAge then HstsInvalid else
+    if preload and(not subdomains or age == Short) then HstsPreload else HstsAccepted
+  }
+
+  // SRC: src/secureHeaders.ts:67-99. Directive class and token list are independent inputs.
+  @requirement("REQ-POLICY-006", "Validate CSP tokens before arity and none exclusivity")
+  action csp(directive: Csp, tokens: Tokens) {
+    answer = if tokens == BadToken then TokenInvalid else
+    if directive == Valueless and tokens != Empty then NeedEmpty else
+    if directive == Sources and tokens == Empty then NeedSources else
+    if tokens == MixedNone then NoneMixed else CspAccepted
+  }
+
+  @requirement("REQ-POLICY-007", "A configuration conflict, absent offer, denied origin and conditional response are distinguishable")
+  reachable refused {
+    answer == NoOffer
+  }
+
+  @requirement("REQ-POLICY-007", "A configuration conflict, absent offer, denied origin and conditional response are distinguishable")
+  reachable denied {
+    answer == UntrustedOrigin
+  }
+
+  @requirement("REQ-POLICY-007", "A configuration conflict, absent offer, denied origin and conditional response are distinguishable")
+  reachable conflicting {
+    answer == Conflict
+  }
+
+  @requirement("REQ-POLICY-007", "A configuration conflict, absent offer, denied origin and conditional response are distinguishable")
+  reachable notModified {
+    answer == NotModified
+  }
+}
