@@ -1,0 +1,54 @@
+fsl 5
+
+spec Representation {
+  enum Method {
+    Get, Head, Other
+  }
+
+  enum Decision {
+    Proceed, NotModified, PreconditionFailed
+  }
+
+  enum Result {
+    Untouched, ApplyExisting, HashThenApply, Preserve, Empty304, Empty412
+  }
+
+  state {
+    resultKind: Result, retrieval: Bool, hashed: Bool
+  }
+
+  init {
+    resultKind = Untouched retrieval = false hashed = false
+  }
+
+  // SRC: src/conditionalRequest.ts:177-203. The action runs on the final representation.
+  @requirement("REQ-REPRESENTATION-001", "Hash only a bounded 200 GET representation without a validator; never hash HEAD")
+  action prepare(method: Method, success: Bool, hasTag: Bool, knownBytes: Bool, withinLimit: Bool) {
+    let hashIt = method == Get and success and not hasTag and knownBytes and withinLimit
+    retrieval = method != Other
+    hashed = hashIt
+    resultKind = if method == Other then Untouched else if hashIt then HashThenApply else ApplyExisting
+  }
+
+  // SRC: src/conditionalRequest.ts:143-174. Rendering a non-200 never changes its status.
+  @requirement("REQ-REPRESENTATION-002", "Only 200 can be replaced by an empty 304 or 412 after validators are added")
+  action render(success: Bool, decision: Decision) {
+    resultKind = if not success or decision == Proceed then Preserve else if decision == NotModified then Empty304 else Empty412
+    hashed = false
+  }
+
+  @requirement("INV-REPRESENTATION-003", "A prepare operation requesting a digest belongs to a retrieval")
+  invariant hashIsRetrieval {
+    not hashed or(retrieval and resultKind == HashThenApply)
+  }
+
+  @requirement("REQ-REPRESENTATION-004", "Both a hash and a failed precondition are observable")
+  reachable digestRequired {
+    resultKind == HashThenApply
+  }
+
+  @requirement("REQ-REPRESENTATION-004", "Both a hash and a failed precondition are observable")
+  reachable preconditionFails {
+    resultKind == Empty412
+  }
+}

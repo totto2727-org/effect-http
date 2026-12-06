@@ -1,0 +1,86 @@
+fsl 5
+
+spec CacheOverlap {
+  enum Actor {
+    Left, Right
+  }
+
+  enum Pending {
+    Idle, Current, Stale
+  }
+
+  enum Entry {
+    Empty, LeftBody, RightBody
+  }
+
+  enum Completion {
+    PublicResponse, PrivateResponse, OriginFailure
+  }
+
+  enum EffectOnStore {
+    Initial, Started, Published, Unchanged, Cleared
+  }
+
+  // SRC: src/responseCache.ts:180-191,198-208,219-227.
+  // One shared key, capacity one, a fixed fresh clock, two outstanding origins at most.
+  // Current/Stale compare the captured key generation with the live generation. No wraparound.
+  state {
+    left: Pending, right: Pending, entry: Entry, effect: EffectOnStore
+  }
+
+  init {
+    left = Idle right = Idle entry = Empty effect = Initial
+  }
+
+  // SRC: src/responseCache.ts:199-212,219. The harness stops at the real application handler.
+  // Requires describes scheduling a blocked miss, not an HTTP rejection on a warm hit.
+  @requirement("REQ-OVERLAP-001", "Independent misses of the same key can both enter the origin")
+  action begin(actor: Actor) {
+    requires entry == Empty
+    requires if actor == Left then left == Idle else right == Idle
+    left = if actor == Left then Current else left
+    right = if actor == Right then Current else right
+    effect = Started
+  }
+
+  // SRC: src/responseCache.ts:119-149,219-227. Release one blocked origin and join it before the next action.
+  @requirement("REQ-OVERLAP-002", "Only a successful storable completion of a current generation miss can publish")
+  action finish(actor: Actor, completion: Completion) {
+    let pending = if actor == Left then left else right
+    requires pending != Idle
+    let publish = pending == Current and completion == PublicResponse
+    entry = if publish then(if actor == Left then LeftBody else RightBody) else entry
+    left = if actor == Left then Idle else left
+    right = if actor == Right then Idle else right
+    effect = if publish then Published else Unchanged
+  }
+
+  // SRC: src/responseCache.ts:186-190. The model action observes the completed operation, not its internal atomicity.
+  @requirement("REQ-OVERLAP-003", "Completed invalidation retires all currently blocked misses and empties the active key")
+  action invalidate() {
+    left = if left == Idle then Idle else Stale
+    right = if right == Idle then Idle else Stale
+    entry = Empty
+    effect = Cleared
+  }
+
+  @requirement("INV-OVERLAP-004", "A stale finisher cannot replace or evict a newer visible entry")
+  trans staleDoesNotPublish {
+    not((old(left) == Stale and left == Idle) or(old(right) == Stale and right == Idle)) or entry == old(entry)
+  }
+
+  @requirement("INV-OVERLAP-005", "A completed invalidation leaves no readable entry or still-current in-flight handler")
+  invariant clearRetiresAll {
+    effect != Cleared or(entry == Empty and left != Current and right != Current)
+  }
+
+  @requirement("REQ-OVERLAP-006", "Both misses can overlap and older work can outlive a new public entry")
+  reachable twoCurrent {
+    left == Current and right == Current
+  }
+
+  @requirement("REQ-OVERLAP-006", "Both misses can overlap and older work can outlive a new public entry")
+  reachable staleWithNewBody {
+    left == Stale and entry == RightBody
+  }
+}
