@@ -1,7 +1,6 @@
-import { live } from '@effect/vitest'
+import { describe, expect, live, test } from '@effect/vitest'
 import { Effect, Option, Result } from 'effect'
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { describe, expect, test } from 'vite-plus/test'
 
 import * as Accepts from './accepts.ts'
 
@@ -53,6 +52,7 @@ describe('accepts Effect request adapters', () => {
         }),
       )
       const selected = yield* Accepts.negotiateEffect('mediaType', ['text/html', 'application/json']).pipe(
+        // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
       )
       expect(selected).toStrictEqual(Option.some('application/json'))
@@ -66,6 +66,7 @@ describe('accepts Effect request adapters', () => {
     Effect.gen(function* () {
       const request = HttpServerRequest.fromWeb(new Request('https://example.com/', { headers: { Accept: header } }))
       const result = yield* Accepts.negotiateEffect('mediaType', ['text/html']).pipe(
+        // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
         Effect.result,
       )

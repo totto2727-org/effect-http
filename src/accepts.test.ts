@@ -1,5 +1,5 @@
+import { describe, expect, expectTypeOf, test } from '@effect/vitest'
 import { Array, Option, Predicate, Result, String } from 'effect'
-import { describe, expect, expectTypeOf, test } from 'vite-plus/test'
 
 import * as Accepts from './accepts.ts'
 

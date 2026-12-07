@@ -1,7 +1,6 @@
-import { live } from '@effect/vitest'
+import { describe, expect, expectTypeOf, live, test } from '@effect/vitest'
 import { Context, Data, Effect, Predicate, Result, Schema } from 'effect'
 import { Headers, HttpClientRequest, HttpEffect, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { describe, expect, expectTypeOf, test } from 'vite-plus/test'
 
 import * as Csrf from './csrf.ts'
 
@@ -200,6 +199,7 @@ describe('relative request targets', () => {
       const respond = (
         serverRequest: HttpServerRequest.HttpServerRequest,
       ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+        // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
         Effect.provideService(app, HttpServerRequest.HttpServerRequest, serverRequest)
       const http = HttpServerRequest.fromClientRequest(
         HttpClientRequest.post('/action', {
@@ -232,8 +232,9 @@ describe('trusted target authority', () => {
   ])('delegates request URL resolution without changing the trusted authority: %j', (input) =>
     Effect.gen(function* () {
       const app = Csrf.middleware()(Effect.succeed(HttpServerResponse.empty({ status: 204 })))
-      const headers = { ...(Predicate.isNullish(input.host) ? {} : { host: input.host }), origin: input.origin }
+      const headers = { ...(Predicate.isNullish(input.host) ? undefined : { host: input.host }), origin: input.origin }
       const serverRequest = HttpServerRequest.fromClientRequest(HttpClientRequest.post(input.url, { headers }))
+      // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
       const response = yield* Effect.provideService(app, HttpServerRequest.HttpServerRequest, serverRequest)
       expect(response.status).toBe(input.status)
     }),

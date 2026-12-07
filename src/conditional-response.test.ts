@@ -1,7 +1,7 @@
+import { describe, expect, test } from '@effect/vitest'
 import { Effect, FileSystem, Layer, Option, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { Headers, HttpEffect, HttpMiddleware, HttpPlatform, HttpServerResponse } from 'effect/http'
-import { describe, expect, test } from 'vite-plus/test'
 
 import * as ConditionalRequest from './conditional-request.ts'
 
@@ -16,17 +16,23 @@ const variesByEncoding = (response: Response): boolean =>
 const validatingHandler = (response: HttpServerResponse.HttpServerResponse, maxBodyBytes: number): WebHandler => {
   const app = Effect.succeed(response).pipe(
     ConditionalRequest.middleware({ maxBodyBytes }),
+    // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides WebCrypto Digest to the Web handler.
     Effect.provide(Digest.layerWebCrypto),
   )
   return HttpEffect.toWebHandler(app)
 }
 
 const compressedHandler = (response: HttpServerResponse.HttpServerResponse): WebHandler => {
-  const platform = HttpPlatform.layer.pipe(Layer.provide(FileSystem.layerNoop({})))
+  // oxlint-disable-next-line rules/no-empty-object -- FileSystem.layerNoop requires an overrides object literal.
+  const noopFileSystem = FileSystem.layerNoop({})
+  // oxlint-disable-next-line rules/no-effect-provide -- The test harness composes an HttpPlatform layer for compression tests.
+  const platform = HttpPlatform.layer.pipe(Layer.provide(noopFileSystem))
   const app = Effect.succeed(response).pipe(
     ConditionalRequest.middleware({ maxBodyBytes: 4096 }),
     HttpMiddleware.compression({ algorithms: ['gzip'], minSize: 0 }),
+    // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides HttpPlatform to the Web handler.
     Effect.provide(platform),
+    // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides WebCrypto Digest to the Web handler.
     Effect.provide(Digest.layerWebCrypto),
   )
   return HttpEffect.toWebHandler(app)

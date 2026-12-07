@@ -1,6 +1,6 @@
+import { describe, expect, expectTypeOf, test } from '@effect/vitest'
 import { Array, Effect, Result, String } from 'effect'
 import { HttpEffect, HttpServerResponse } from 'effect/http'
-import { describe, expect, expectTypeOf, test } from 'vite-plus/test'
 
 import * as CacheControl from './cache-control.ts'
 

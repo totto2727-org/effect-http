@@ -60,9 +60,9 @@ const parseUrl = Schema.decodeUnknownOption(HttpUrl)
 const decodeOrigin = Schema.decodeUnknownResult(OriginValue)
 const parseOrigin = (value: string): Option.Option<Origin> => Result.getSuccess(decodeOrigin(value))
 
-const origins = (config: Config): HashSet.HashSet<Origin> =>
+const origins = (config?: Config): HashSet.HashSet<Origin> =>
   pipe(
-    config.allowedOrigins ?? [],
+    config?.allowedOrigins ?? [],
     Array.map((value) =>
       Result.getOrThrowWith(
         decodeOrigin(value),
@@ -122,7 +122,7 @@ const evaluate = (request: Request, allowedOrigins: HashSet.HashSet<Origin>): De
  * @param {Config} config - Additional exact origins to allow.
  * @returns {Decision} The decision, including a reason when it denies the request.
  */
-export const decide = (request: Request, config: Config = {}): Decision => evaluate(request, origins(config))
+export const decide = (request: Request, config?: Config): Decision => evaluate(request, origins(config))
 
 const vary = (response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse => {
   const existing = pipe(response.headers['vary'] ?? '', String.split(','), Array.map(String.trim))
@@ -148,7 +148,7 @@ const vary = (response: HttpServerResponse.HttpServerResponse): HttpServerRespon
  * @returns {HttpMiddleware.HttpMiddleware} Middleware requiring the current HTTP server request.
  */
 export const middleware = (
-  config: Config = {},
+  config?: Config,
 ): (<E, R>(
   app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest.HttpServerRequest>) => {

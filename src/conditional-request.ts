@@ -164,10 +164,10 @@ const applyLastModified = (
 export const apply = (
   response: HttpServerResponse.HttpServerResponse,
   request: Pick<HttpServerRequest.HttpServerRequest, 'method' | 'headers'>,
-  validators: Validators = {},
+  validators?: Validators,
 ): HttpServerResponse.HttpServerResponse => {
   const etag =
-    Predicate.isNullish(response.headers['etag']) && Predicate.isNotNullish(validators.etag)
+    Predicate.isNullish(response.headers['etag']) && Predicate.isNotNullish(validators?.etag)
       ? Etag.toString(validators.etag)
       : undefined
   const configuredEtag = Option.fromNullishOr(etag).pipe(
@@ -179,7 +179,7 @@ export const apply = (
     ),
   )
   const withEtag = Predicate.isNullish(etag) ? response : HttpServerResponse.setHeader(response, 'etag', etag)
-  const output = applyLastModified(withEtag, validators)
+  const output = Predicate.isNullish(validators) ? withEtag : applyLastModified(withEtag, validators)
   if (response.status !== okStatus) {
     return output
   }
@@ -188,7 +188,7 @@ export const apply = (
       etag: Option.getOrElse(configuredEtag, () =>
         pipe(output.headers['etag'], Option.fromNullishOr, Option.map(parseEtag), Option.getOrUndefined),
       ),
-      exists: validators.exists,
+      exists: validators?.exists,
       headers: request.headers,
       method: request.method,
     },

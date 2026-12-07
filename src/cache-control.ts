@@ -125,7 +125,9 @@ const parseDirective = (
 }
 
 const parseMember = (part: string, seen: SeenDirectives): Result.Result<SeenDirectives, ParseError> => {
-  const { name: rawName, value: rawValue } = Option.getOrUndefined(splitDirective(part))?.groups ?? {}
+  const groups = Option.getOrUndefined(splitDirective(part))?.groups
+  const rawName = groups?.['name']
+  const rawValue = groups?.['value']
   if (Predicate.isNullish(rawName)) {
     return invalid('Malformed directive')
   }

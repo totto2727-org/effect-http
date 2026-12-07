@@ -24,7 +24,10 @@ const decodeAge = Schema.decodeUnknownOption(AgeFromString)
 
 const freshnessLifetime = (control: string | undefined, ttlMilliseconds: number): Option.Option<number> =>
   Option.gen(function* () {
-    const directives = Predicate.isNullish(control) ? {} : yield* Result.getSuccess(CacheControl.parse(control))
+    if (Predicate.isNullish(control)) {
+      return ttlMilliseconds
+    }
+    const directives = yield* Result.getSuccess(CacheControl.parse(control))
     if (directives.private === true || directives.noStore === true || directives.noCache === true) {
       return yield* Option.none()
     }

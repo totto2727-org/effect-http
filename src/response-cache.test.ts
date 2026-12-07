@@ -1,7 +1,6 @@
-import { live } from '@effect/vitest'
+import { describe, expect, live } from '@effect/vitest'
 import { Array, Data, Deferred, Effect, Exit, Fiber, Predicate, Ref, Result, Stream } from 'effect'
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { describe, expect } from 'vite-plus/test'
 
 import * as ResponseCache from './response-cache.ts'
 
@@ -39,7 +38,7 @@ const options = {
 } as const
 const fixture = Effect.fnUntraced(function* (
   response?: HttpServerResponse.HttpServerResponse,
-  overrides: Partial<ResponseCache.Options> = {},
+  overrides?: Partial<ResponseCache.Options>,
 ) {
   const count = yield* Ref.make(0)
   const cache = yield* ResponseCache.make({ ...options, ...overrides })
@@ -187,6 +186,7 @@ const cachedBytes = Effect.fnUntraced(function* (bytes: Uint8Array) {
   const cache = yield* ResponseCache.make(options)
   const handler = cache.middleware(Effect.succeed(HttpServerResponse.uint8Array(bytes)))
   const request = HttpServerRequest.fromWeb(rootRequest())
+  // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
   return Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request)
 })
 
@@ -239,6 +239,7 @@ const pausedCacheMiss = Effect.gen(function* () {
     return HttpServerResponse.text(String(value))
   })
   const request = HttpServerRequest.fromWeb(rootRequest())
+  // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a synthetic HttpServerRequest.
   const run = Effect.provideService(cache.middleware(origin), HttpServerRequest.HttpServerRequest, request)
   return { cache, count, release, run, started }
 })

@@ -22,6 +22,7 @@ export interface Config {
 
 export class ConfigError extends Data.TaggedError('ConfigError')<{ message?: string }> {
   public constructor(message?: string) {
+    // oxlint-disable-next-line rules/no-empty-object -- Data.TaggedError requires an object payload even when message is omitted.
     super(Predicate.isNullish(message) ? {} : { message })
   }
 }
@@ -150,29 +151,29 @@ const serializeHsts = ({ maxAge, includeSubDomains, preload }: typeof HstsFields
  * @param {Config} config - Policies to override or disable.
  * @returns {Readonly<Record<string, string>>} Immutable response header fields.
  */
-export const headers = (config: Config = {}): Readonly<Record<string, string>> => {
+export const headers = (config?: Config): Readonly<Record<string, string>> => {
   const policies: Option.Option<Header>[] = [
     Option.some(['x-content-type-options', 'nosniff']),
-    header('x-frame-options', config.frameOptions ?? 'DENY', decodeFrameOptions),
-    header('referrer-policy', config.referrerPolicy ?? 'no-referrer', decodeReferrerPolicy),
+    header('x-frame-options', config?.frameOptions ?? 'DENY', decodeFrameOptions),
+    header('referrer-policy', config?.referrerPolicy ?? 'no-referrer', decodeReferrerPolicy),
     header(
       'cross-origin-opener-policy',
-      config.crossOriginOpenerPolicy ?? 'same-origin',
+      config?.crossOriginOpenerPolicy ?? 'same-origin',
       decodeCrossOriginOpenerPolicy,
     ),
     header(
       'cross-origin-resource-policy',
-      config.crossOriginResourcePolicy ?? 'same-origin',
+      config?.crossOriginResourcePolicy ?? 'same-origin',
       decodeCrossOriginResourcePolicy,
     ),
-    Option.map(Option.fromNullishOr(config.hsts), ({ maxAge, includeSubDomains, preload }) => {
+    Option.map(Option.fromNullishOr(config?.hsts), ({ maxAge, includeSubDomains, preload }) => {
       const policy = decodeHsts({ includeSubDomains, maxAge, preload })
       if (Option.isNone(policy)) {
         throw new ConfigError('Invalid HSTS configuration')
       }
       return serializeHsts(policy.value)
     }),
-    Option.map(Option.fromNullishOr(config.contentSecurityPolicy), (policy) => [
+    Option.map(Option.fromNullishOr(config?.contentSecurityPolicy), (policy) => [
       'content-security-policy',
       serializeContentSecurityPolicy(policy),
     ]),
@@ -186,7 +187,7 @@ export const headers = (config: Config = {}): Readonly<Record<string, string>> =
  * @returns {HttpMiddleware.HttpMiddleware} Middleware that preserves the handler's errors and service requirements.
  */
 export const middleware = (
-  config: Config = {},
+  config?: Config,
 ): (<E, R>(
   app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) => {

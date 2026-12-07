@@ -1,7 +1,6 @@
-import { live } from '@effect/vitest'
+import { describe, expect, live } from '@effect/vitest'
 import { Clock, Effect, MutableRef, Ref } from 'effect'
 import { HttpEffect, HttpServerResponse } from 'effect/http'
-import { describe, expect } from 'vite-plus/test'
 
 import * as ResponseCache from './response-cache.ts'
 
@@ -52,7 +51,9 @@ const timedHandler = Effect.fnUntraced(function* (
   clock: Clock.Clock,
   config: ResponseCache.Options = options,
 ) {
+  // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a controlled Clock for cache creation.
   const cache = yield* ResponseCache.make(config).pipe(Effect.provideService(Clock.Clock, clock))
+  // oxlint-disable-next-line rules/no-effect-provide -- The test harness provides a controlled Clock for the Web handler.
   return HttpEffect.toWebHandler(cache.middleware(origin).pipe(Effect.provideService(Clock.Clock, clock)))
 })
 

@@ -1,8 +1,8 @@
+import { describe, expect, expectTypeOf, test } from '@effect/vitest'
 import type { Option } from 'effect'
 import { Array, Data, DateTime, String } from 'effect'
 import type { Etag } from 'effect/http'
 import { Headers, HttpServerResponse } from 'effect/http'
-import { describe, expect, expectTypeOf, test } from 'vite-plus/test'
 
 import * as ConditionalRequest from './conditional-request.ts'
 import type * as HttpDate from './internal/http-date.ts'

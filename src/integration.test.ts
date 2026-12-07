@@ -1,9 +1,8 @@
-import { live } from '@effect/vitest'
+import { describe, expect, live } from '@effect/vitest'
 import { Effect, Option, Ref } from 'effect'
 import { Digest } from 'effect/crypto'
 import type { HttpServerRequest } from 'effect/http'
 import { HttpEffect, HttpServerResponse } from 'effect/http'
-import { describe, expect } from 'vite-plus/test'
 
 import * as Accepts from './accepts.ts'
 import * as CacheControl from './cache-control.ts'
@@ -15,7 +14,7 @@ import * as SecureHeaders from './secure-headers.ts'
 type WebHandler = (request: Request) => Promise<Response>
 const increment = (value: number): number => value + 1
 
-const contentRequest = (language: string, headers: Record<string, string> = {}): Request =>
+const contentRequest = (language: string, headers?: Record<string, string>): Request =>
   new Request('https://example.com/content', { headers: { 'accept-language': language, ...headers } })
 
 const runGet = (handler: WebHandler, language: string, headers?: Record<string, string>): Effect.Effect<Response> =>
@@ -50,6 +49,7 @@ const cachedPage = Effect.gen(function* () {
     ConditionalRequest.middleware({ maxBodyBytes: 1024 }),
     Csrf.middleware(),
     SecureHeaders.middleware(),
+    // oxlint-disable-next-line rules/no-effect-provide -- The integration test harness provides WebCrypto Digest to the composed handler.
     Effect.provide(Digest.layerWebCrypto),
     Effect.catchTag('AcceptsParseError', () => Effect.succeed(HttpServerResponse.empty({ status: 400 }))),
   )

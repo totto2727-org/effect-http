@@ -1,6 +1,6 @@
+import { describe, expect, test } from '@effect/vitest'
 import { Context, Effect, Record } from 'effect'
 import { HttpEffect, HttpServerResponse } from 'effect/http'
-import { describe, expect, test } from 'vite-plus/test'
 
 import * as SecureHeaders from './secure-headers.ts'
 
@@ -79,6 +79,7 @@ describe('csp and hsts serialization', () => {
 
 describe('security header input validation', () => {
   test('rejects unknown directives, empty policies, invalid boolean directives, and none mixtures', () => {
+    // oxlint-disable-next-line rules/no-empty-object -- This test verifies that an empty CSP policy object is rejected.
     expect(() => SecureHeaders.serializeContentSecurityPolicy({})).toThrow(SecureHeaders.ConfigError)
     expect(() => SecureHeaders.serializeContentSecurityPolicy({ 'default-src': [] })).toThrow(SecureHeaders.ConfigError)
     expect(() => SecureHeaders.serializeContentSecurityPolicy({ 'upgrade-insecure-requests': ['*'] })).toThrow(
