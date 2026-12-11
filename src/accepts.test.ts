@@ -1,8 +1,8 @@
+import { describe, expect, expectTypeOf, it } from '@effect/vitest'
 import { Array as Arr, Effect, Option, Result, String as Str } from 'effect'
 import * as HttpEffect from 'effect/http/HttpEffect'
 import * as HttpServerRequest from 'effect/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/http/HttpServerResponse'
-import { describe, expect, expectTypeOf, it } from 'vite-plus/test'
 
 import * as Accepts from './accepts.ts'
 
@@ -273,34 +273,36 @@ describe('Accepts request adapters', () => {
     expect(await request.text()).toBe('untouched')
   })
 
-  it('negotiates through the real Effect request service', async () => {
-    const request = HttpServerRequest.fromWeb(
-      new Request('https://example.com/', {
-        headers: { Accept: 'text/*;q=1,text/html;q=0.1,application/json;q=0.5' },
-      }),
-    )
-    const selected = await Effect.runPromise(
-      Accepts.negotiateEffect('mediaType', ['text/html', 'application/json']).pipe(
+  it.effect(
+    'negotiates through the real Effect request service',
+    Effect.fnUntraced(function* () {
+      const request = HttpServerRequest.fromWeb(
+        new Request('https://example.com/', {
+          headers: { Accept: 'text/*;q=1,text/html;q=0.1,application/json;q=0.5' },
+        }),
+      )
+      const selected = yield* Accepts.negotiateEffect('mediaType', ['text/html', 'application/json']).pipe(
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      ),
-    )
-    expect(selected).toEqual(Option.some('application/json'))
-  })
+      )
+      expect(selected).toEqual(Option.some('application/json'))
+    }),
+  )
 
-  it('preserves parse failures and no-match through the Effect adapter', async () => {
-    for (const [header, failure] of [
-      ['text/html;q=oops', true],
-      ['text/html;q=0,*/*;q=1', false],
-    ] satisfies [string, boolean][]) {
-      const request = HttpServerRequest.fromWeb(new Request('https://example.com/', { headers: { Accept: header } }))
-      const result = await Effect.runPromise(
-        Accepts.negotiateEffect('mediaType', ['text/html']).pipe(
+  it.effect(
+    'preserves parse failures and no-match through the Effect adapter',
+    Effect.fnUntraced(function* () {
+      for (const [header, failure] of [
+        ['text/html;q=oops', true],
+        ['text/html;q=0,*/*;q=1', false],
+      ] satisfies [string, boolean][]) {
+        const request = HttpServerRequest.fromWeb(new Request('https://example.com/', { headers: { Accept: header } }))
+        const result = yield* Accepts.negotiateEffect('mediaType', ['text/html']).pipe(
           Effect.provideService(HttpServerRequest.HttpServerRequest, request),
           Effect.result,
-        ),
-      )
-      expect(Result.isFailure(result)).toBe(failure)
-      if (Result.isSuccess(result)) expect(result.success).toEqual(Option.none())
-    }
-  })
+        )
+        expect(Result.isFailure(result)).toBe(failure)
+        if (Result.isSuccess(result)) expect(result.success).toEqual(Option.none())
+      }
+    }),
+  )
 })

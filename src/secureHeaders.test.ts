@@ -1,6 +1,6 @@
+import { describe, expect, it } from '@effect/vitest'
 import { Context, Effect } from 'effect'
 import { HttpEffect, HttpServerResponse } from 'effect/http'
-import { describe, expect, it } from 'vite-plus/test'
 
 import * as SecureHeaders from './secureHeaders.ts'
 

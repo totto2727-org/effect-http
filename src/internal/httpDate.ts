@@ -20,6 +20,4 @@ const HttpDateFromHeader = Schema.String.check(Schema.isBetweenLength(29, 29)).p
 )
 
 /** Accept only the canonical IMF-fixdate form, including the correct weekday. */
-export const parse = (value: string): Option.Option<typeof CanonicalHttpDate.Type> => decodeHttpDate(value)
-
-const decodeHttpDate = Schema.decodeUnknownOption(HttpDateFromHeader)
+export const parse = Schema.decodeUnknownOption(HttpDateFromHeader)
