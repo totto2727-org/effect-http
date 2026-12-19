@@ -1,0 +1,181 @@
+// Formal specification of @totto2727/effect-http/accepts (src/accepts.ts, src/accepts-quality.ts).
+// Models strict header parsing, missing vs empty header semantics, encoding identity fallback,
+// equal-specificity fail-closed minimum quality, and server supports tie-breaking order.
+
+@requirement("REQ-ACCEPTS-000", "Strict HTTP content negotiation priority, fail-closed quality, and tie-breaking contract")
+spec AcceptsNegotiation {
+  type Quality = 0..2
+  type Specificity = 0..2
+
+  enum Phase { Idle, Negotiated }
+  enum Kind { MediaType, Language, Encoding, Charset }
+  enum HeaderState { Missing, Empty, Valid, Malformed }
+  enum Selected { NoResult, ParseErr, NoneSelected, Offer1, Offer2 }
+
+  state {
+    phase: Phase,
+    kind: Kind,
+    header: HeaderState,
+    offer1_q: Quality,
+    offer2_q: Quality,
+    selected: Selected
+  }
+
+  init {
+    phase = Idle
+    kind = MediaType
+    header = Missing
+    offer1_q = 0
+    offer2_q = 0
+    selected = NoResult
+  }
+
+  @requirement("REQ-ACCEPTS-001", "Malformed header always fails with ParseError without permissive fallback")
+  action negotiate_malformed(k: Kind) {
+    requires phase == Idle
+    phase = Negotiated
+    kind = k
+    header = Malformed
+    offer1_q = 0
+    offer2_q = 0
+    selected = ParseErr
+  }
+
+  @requirement("REQ-ACCEPTS-002", "Missing header assigns full quality to all offers and selects the first server offer")
+  action negotiate_missing(k: Kind) {
+    requires phase == Idle
+    phase = Negotiated
+    kind = k
+    header = Missing
+    offer1_q = 2
+    offer2_q = 2
+    selected = Offer1
+  }
+
+  @requirement("REQ-ACCEPTS-003", "Empty header refuses all offers except encoding identity which retains implicit full quality")
+  action negotiate_empty(k: Kind, offer1_is_identity: Bool, offer2_is_identity: Bool) {
+    requires phase == Idle
+    phase = Negotiated
+    kind = k
+    header = Empty
+    if k == Encoding and offer1_is_identity {
+      offer1_q = 2
+    } else {
+      offer1_q = 0
+    }
+    if k == Encoding and offer2_is_identity {
+      offer2_q = 2
+    } else {
+      offer2_q = 0
+    }
+    if k == Encoding and offer1_is_identity {
+      selected = Offer1
+    } else {
+      if k == Encoding and offer2_is_identity {
+        selected = Offer2
+      } else {
+        selected = NoneSelected
+      }
+    }
+  }
+
+  @requirement("REQ-ACCEPTS-004", "Valid header selects highest effective quality with server-order tie-breaking; equal-specificity duplicates fail closed to the lower quality")
+  action negotiate_valid(
+    k: Kind,
+    r1_rank: Specificity,
+    r1_q: Quality,
+    r2_rank: Specificity,
+    r2_q: Quality,
+    o2_q: Quality
+  ) {
+    requires phase == Idle
+    phase = Negotiated
+    kind = k
+    header = Valid
+    offer2_q = o2_q
+
+    // Effective quality for Offer1 given two matching preference ranges (r1, r2):
+    // higher specificity wins; equal specificity takes the lower quality (fail closed).
+    if r1_rank > r2_rank {
+      offer1_q = r1_q
+      if r1_q == 0 and o2_q == 0 {
+        selected = NoneSelected
+      } else {
+        if o2_q > r1_q {
+          selected = Offer2
+        } else {
+          selected = Offer1
+        }
+      }
+    } else {
+      if r2_rank > r1_rank {
+        offer1_q = r2_q
+        if r2_q == 0 and o2_q == 0 {
+          selected = NoneSelected
+        } else {
+          if o2_q > r2_q {
+            selected = Offer2
+          } else {
+            selected = Offer1
+          }
+        }
+      } else {
+        if r1_q <= r2_q {
+          offer1_q = r1_q
+          if r1_q == 0 and o2_q == 0 {
+            selected = NoneSelected
+          } else {
+            if o2_q > r1_q {
+              selected = Offer2
+            } else {
+              selected = Offer1
+            }
+          }
+        } else {
+          offer1_q = r2_q
+          if r2_q == 0 and o2_q == 0 {
+            selected = NoneSelected
+          } else {
+            if o2_q > r2_q {
+              selected = Offer2
+            } else {
+              selected = Offer1
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @requirement("REQ-ACCEPTS-005", "Reset between independent negotiations")
+  action reset() {
+    requires phase == Negotiated
+    phase = Idle
+    selected = NoResult
+  }
+
+  @requirement("REQ-ACCEPTS-006", "Malformed headers always yield ParseError")
+  invariant MalformedAlwaysFails {
+    (phase == Negotiated and header == Malformed) => (selected == ParseErr)
+  }
+
+  @requirement("REQ-ACCEPTS-007", "Refused offers (q = 0) are never selected")
+  invariant ZeroQualityNeverSelected {
+    phase == Negotiated => (
+      (selected == Offer1 => offer1_q > 0)
+      and (selected == Offer2 => offer2_q > 0)
+    )
+  }
+
+  @requirement("REQ-ACCEPTS-008", "Offer2 is selected only when its effective quality strictly exceeds Offer1")
+  invariant TieBreaksByServerOrder {
+    (phase == Negotiated and header != Malformed) => (
+      (selected == Offer2) == (offer2_q > offer1_q)
+    )
+  }
+
+  @requirement("REQ-ACCEPTS-009", "Empty non-encoding headers always select None")
+  invariant EmptyNonEncodingRefusesAll {
+    (phase == Negotiated and header == Empty and kind != Encoding) => (selected == NoneSelected)
+  }
+}

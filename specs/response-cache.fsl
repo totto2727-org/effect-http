@@ -1,0 +1,118 @@
+// Formal specification of @totto2727/effect-http/responseCache (src/response-cache.ts, src/cache-freshness.ts).
+// Models request eligibility, generation-based invalidation, response storability (status, cookies, body, Vary),
+// and Cache-Control freshness derivation.
+
+@requirement("REQ-CACHE-000", "Bounded public GET response cache eligibility, storability, Vary, freshness, and invalidation contract")
+spec ResponseCachePolicy {
+  type Generation = 0..3
+  type Time = 0..5
+
+  enum ReqKind { PublicGet, BlockedMethodOrHeader }
+  enum RespBody { Bounded200, UnstorableStatusOrBody }
+  enum VaryState { VaryAbsent, VaryDeclaredSubset, VaryWildcardOrUndeclared }
+  enum ControlState { ControlPublicFresh, ControlPrivateOrNoStore, ControlExpiredOrInvalid }
+  enum LastOutcome { None, Bypassed, CacheHit, CacheMissStored, CacheMissNotStored, Invalidated }
+
+  state {
+    generation: Generation,
+    has_entry: Bool,
+    entry_generation: Generation,
+    entry_expires_at: Time,
+    now: Time,
+    last_req: ReqKind,
+    last_body: RespBody,
+    last_vary: VaryState,
+    last_control: ControlState,
+    last_outcome: LastOutcome
+  }
+
+  init {
+    generation = 0
+    has_entry = false
+    entry_generation = 0
+    entry_expires_at = 0
+    now = 0
+    last_req = PublicGet
+    last_body = Bounded200
+    last_vary = VaryAbsent
+    last_control = ControlPublicFresh
+    last_outcome = None
+  }
+
+  @requirement("REQ-CACHE-001", "Blocked requests (non-GET, auth, cookie, conditional, range, pragma, cache-control) bypass cache")
+  action request_blocked(body: RespBody, vary: VaryState, control: ControlState) {
+    last_req = BlockedMethodOrHeader
+    last_body = body
+    last_vary = vary
+    last_control = control
+    last_outcome = Bypassed
+  }
+
+  @requirement("REQ-CACHE-002", "Eligible public GET serves a fresh entry from the current generation")
+  action request_hit() {
+    requires has_entry
+    requires entry_generation == generation
+    requires now < entry_expires_at
+    last_req = PublicGet
+    last_outcome = CacheHit
+  }
+
+  @requirement("REQ-CACHE-003", "Eligible public GET miss stores response iff status/body, Vary, and Cache-Control freshness all pass")
+  action request_miss(body: RespBody, vary: VaryState, control: ControlState, remaining_ttl: Time) {
+    requires remaining_ttl >= 1
+    requires now + remaining_ttl <= 5
+    last_req = PublicGet
+    last_body = body
+    last_vary = vary
+    last_control = control
+    if body == Bounded200
+      and (vary == VaryAbsent or vary == VaryDeclaredSubset)
+      and control == ControlPublicFresh {
+      has_entry = true
+      entry_generation = generation
+      entry_expires_at = now + remaining_ttl
+      last_outcome = CacheMissStored
+    } else {
+      last_outcome = CacheMissNotStored
+    }
+  }
+
+  @requirement("REQ-CACHE-004", "invalidateAll increments generation and clears stored entries")
+  action invalidate_all() {
+    requires generation < 3
+    generation = generation + 1
+    has_entry = false
+    last_outcome = Invalidated
+  }
+
+  @requirement("REQ-CACHE-005", "Logical clock advances monotonically")
+  action tick() {
+    requires now < 5
+    now = now + 1
+  }
+
+  @requirement("REQ-CACHE-006", "Blocked requests never hit or populate the cache")
+  invariant BlockedNeverUsesCache {
+    last_req == BlockedMethodOrHeader => (last_outcome != CacheHit and last_outcome != CacheMissStored)
+  }
+
+  @requirement("REQ-CACHE-007", "Unstorable responses (non-200, cookies, oversized/stream, Vary: *, undeclared Vary, private/no-store/no-cache/expired) are never stored")
+  invariant UnstorableNeverStored {
+    (last_outcome == CacheMissStored) => (
+      last_req == PublicGet
+      and last_body == Bounded200
+      and (last_vary == VaryAbsent or last_vary == VaryDeclaredSubset)
+      and last_control == ControlPublicFresh
+    )
+  }
+
+  @requirement("REQ-CACHE-008", "Stored entries always belong to the current generation")
+  invariant StoredEntryMatchesGeneration {
+    has_entry => (entry_generation == generation)
+  }
+
+  @requirement("REQ-CACHE-009", "Cache hits only occur on fresh entries in the current generation")
+  invariant CacheHitRequiresFreshEntry {
+    last_outcome == CacheHit => (has_entry and entry_generation == generation)
+  }
+}

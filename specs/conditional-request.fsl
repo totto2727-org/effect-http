@@ -1,0 +1,151 @@
+// Formal specification of @totto2727/effect-http/conditionalRequest (src/conditional-request.ts).
+// Models RFC 9110 precondition precedence (If-Match, If-Unmodified-Since, If-None-Match, If-Modified-Since)
+// and response transformation in apply() for 200 vs non-200 responses.
+
+@requirement("REQ-COND-000", "Conditional request evaluation precedence and 304/412 response transformation contract")
+spec ConditionalRequestPolicy {
+  enum Phase { Idle, Evaluated }
+  enum MethodKind { Retrieval, Write }
+  enum OrigStatus { Status200, StatusOther }
+  enum MatchHeader { HeaderAbsent, HeaderMatches, HeaderMismatch }
+  enum DateHeader { DateAbsent, DateConditionMet, DateConditionNotMet }
+  enum Decision { NoDecision, Proceed, NotModified, PreconditionFailed }
+  enum OutStatus { NoOut, OutOriginal, Out304, Out412 }
+
+  state {
+    phase: Phase,
+    method: MethodKind,
+    orig_status: OrigStatus,
+    if_match: MatchHeader,
+    if_unmodified_since_exceeded: DateHeader,
+    if_none_match: MatchHeader,
+    if_modified_since_not_newer: DateHeader,
+    decision: Decision,
+    out_status: OutStatus,
+    strips_content_encoding: Bool
+  }
+
+  init {
+    phase = Idle
+    method = Retrieval
+    orig_status = Status200
+    if_match = HeaderAbsent
+    if_unmodified_since_exceeded = DateAbsent
+    if_none_match = HeaderAbsent
+    if_modified_since_not_newer = DateAbsent
+    decision = NoDecision
+    out_status = NoOut
+    strips_content_encoding = false
+  }
+
+  @requirement("REQ-COND-001", "Non-200 responses pass through apply() without conditional conversion")
+  action apply_non_200(
+    m: MethodKind,
+    im: MatchHeader,
+    ius: DateHeader,
+    inm: MatchHeader,
+    ims: DateHeader
+  ) {
+    requires phase == Idle
+    phase = Evaluated
+    method = m
+    orig_status = StatusOther
+    if_match = im
+    if_unmodified_since_exceeded = ius
+    if_none_match = inm
+    if_modified_since_not_newer = ims
+    decision = Proceed
+    out_status = OutOriginal
+    strips_content_encoding = false
+  }
+
+  @requirement("REQ-COND-002", "200 responses evaluate If-Match, If-Unmodified-Since, If-None-Match, then If-Modified-Since in order")
+  action evaluate_200(
+    m: MethodKind,
+    im: MatchHeader,
+    ius: DateHeader,
+    inm: MatchHeader,
+    ims: DateHeader
+  ) {
+    requires phase == Idle
+    phase = Evaluated
+    method = m
+    orig_status = Status200
+    if_match = im
+    if_unmodified_since_exceeded = ius
+    if_none_match = inm
+    if_modified_since_not_newer = ims
+
+    if im == HeaderMismatch or (im == HeaderAbsent and ius == DateConditionMet) {
+      decision = PreconditionFailed
+      out_status = Out412
+      strips_content_encoding = true
+    } else {
+      if inm == HeaderMatches {
+        if m == Retrieval {
+          decision = NotModified
+          out_status = Out304
+          strips_content_encoding = false
+        } else {
+          decision = PreconditionFailed
+          out_status = Out412
+          strips_content_encoding = true
+        }
+      } else {
+        if inm == HeaderAbsent and m == Retrieval and ims == DateConditionMet {
+          decision = NotModified
+          out_status = Out304
+          strips_content_encoding = false
+        } else {
+          decision = Proceed
+          out_status = OutOriginal
+          strips_content_encoding = false
+        }
+      }
+    }
+  }
+
+  @requirement("REQ-COND-003", "Reset between independent requests")
+  action reset() {
+    requires phase == Evaluated
+    phase = Idle
+    decision = NoDecision
+    out_status = NoOut
+    strips_content_encoding = false
+  }
+
+  @requirement("REQ-COND-004", "Non-200 responses are never rewritten to 304 or 412")
+  invariant Non200PassesThrough {
+    (phase == Evaluated and orig_status == StatusOther) => (out_status == OutOriginal)
+  }
+
+  @requirement("REQ-COND-005", "If-Match failure always produces 412 Precondition Failed on 200 responses")
+  invariant IfMatchFailureAlways412 {
+    (phase == Evaluated and orig_status == Status200 and if_match == HeaderMismatch)
+      => (decision == PreconditionFailed and out_status == Out412)
+  }
+
+  @requirement("REQ-COND-006", "If-Unmodified-Since is ignored when If-Match is present")
+  invariant IfMatchPrecedesIfUnmodifiedSince {
+    (phase == Evaluated and orig_status == Status200 and if_match == HeaderMatches and if_none_match != HeaderMatches and (if_none_match != HeaderAbsent or method == Write or if_modified_since_not_newer != DateConditionMet))
+      => (decision == Proceed)
+  }
+
+  @requirement("REQ-COND-007", "Write methods never receive 304 Not Modified")
+  invariant WritesNeverNotModified {
+    (phase == Evaluated and method == Write) => (decision != NotModified and out_status != Out304)
+  }
+
+  @requirement("REQ-COND-008", "If-Modified-Since is ignored when If-None-Match is present")
+  invariant IfNoneMatchPrecedesIfModifiedSince {
+    (phase == Evaluated and orig_status == Status200 and if_match != HeaderMismatch
+      and (if_match != HeaderAbsent or if_unmodified_since_exceeded != DateConditionMet)
+      and if_none_match == HeaderMismatch)
+      => (decision == Proceed and out_status == OutOriginal)
+  }
+
+  @requirement("REQ-COND-009", "412 strips content-encoding while 304 preserves representation metadata")
+  invariant ContentEncodingStripPolicy {
+    phase == Evaluated => (strips_content_encoding == (out_status == Out412))
+  }
+}

@@ -213,8 +213,8 @@ const Routes = HttpRouter.addAll([HttpRouter.route('GET', '/products', listProdu
 
 ## Development
 
-For project structure and development commands, see [AGENTS.md](./AGENTS.md).
-See the [Hono import-path table](./docs/hono-compatibility.md) and [upstream record](./docs/upstream-differences.md) for migration details.
+For project boundaries and development commands, see [AGENTS.md](./AGENTS.md).
+See [specs/](./specs/) for formal FSL policy contracts, [docs/hono-compatibility.md](./docs/hono-compatibility.md) for the Hono import-path disposition table, and [docs/upstream-differences.md](./docs/upstream-differences.md) for upstream comparison details.
 
 ## License
 
