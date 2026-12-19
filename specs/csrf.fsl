@@ -1,0 +1,143 @@
+// Formal specification of @totto2727/effect-http/csrf (src/csrf.ts).
+// Models decide() and middleware() origin / Fetch Metadata verification and Vary/403 response contracts.
+
+@requirement("REQ-CSRF-000", "CSRF origin and Fetch Metadata verification contract for Effect HTTP")
+spec CsrfPolicy {
+  enum Phase { Idle, Decided }
+  enum MethodKind { Safe, Unsafe }
+  enum TargetState { TargetValid, TargetInvalid }
+  enum OriginState { OriginMissing, OriginInvalid, OriginSame, OriginAllowed, OriginUntrusted }
+  enum FetchSite { SiteMissing, SiteSameOrigin, SiteSameSite, SiteCrossSite, SiteInvalid }
+  enum Decision {
+    NoDecision,
+    Allowed,
+    DeniedInvalidTarget,
+    DeniedInvalidOrigin,
+    DeniedUntrustedOrigin,
+    DeniedContradictoryMetadata,
+    DeniedMissingProof
+  }
+  enum ResponseStatus { NoStatus, StatusPassThrough, Status403NoStore }
+
+  state {
+    phase: Phase,
+    method: MethodKind,
+    target: TargetState,
+    origin: OriginState,
+    site: FetchSite,
+    decision: Decision,
+    status: ResponseStatus,
+    vary_protected: Bool
+  }
+
+  init {
+    phase = Idle
+    method = Safe
+    target = TargetValid
+    origin = OriginMissing
+    site = SiteMissing
+    decision = NoDecision
+    status = NoStatus
+    vary_protected = false
+  }
+
+  @requirement("REQ-CSRF-001", "Safe methods (GET, HEAD, OPTIONS) are always allowed without proof headers")
+  action evaluate_safe(t: TargetState, o: OriginState, s: FetchSite) {
+    requires phase == Idle
+    phase = Decided
+    method = Safe
+    target = t
+    origin = o
+    site = s
+    decision = Allowed
+    status = StatusPassThrough
+    vary_protected = true
+    ensures decision == Allowed
+    ensures status == StatusPassThrough
+    ensures vary_protected
+  }
+
+  @requirement("REQ-CSRF-002", "Unsafe methods validate target URL, Origin, and Sec-Fetch-Site in fail-closed order")
+  action evaluate_unsafe(t: TargetState, o: OriginState, s: FetchSite) {
+    requires phase == Idle
+    phase = Decided
+    method = Unsafe
+    target = t
+    origin = o
+    site = s
+    vary_protected = true
+    if t == TargetInvalid {
+      decision = DeniedInvalidTarget
+      status = Status403NoStore
+    } else {
+      if o == OriginInvalid {
+        decision = DeniedInvalidOrigin
+        status = Status403NoStore
+      } else {
+        if o == OriginUntrusted {
+          decision = DeniedUntrustedOrigin
+          status = Status403NoStore
+        } else {
+          if s == SiteInvalid
+            or (s == SiteSameOrigin and o == OriginAllowed)
+            or (s == SiteCrossSite and o == OriginSame) {
+            decision = DeniedContradictoryMetadata
+            status = Status403NoStore
+          } else {
+            if o == OriginSame or o == OriginAllowed or s == SiteSameOrigin {
+              decision = Allowed
+              status = StatusPassThrough
+            } else {
+              decision = DeniedMissingProof
+              status = Status403NoStore
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @requirement("REQ-CSRF-003", "Reset between independent HTTP requests")
+  action reset() {
+    requires phase == Decided
+    phase = Idle
+    decision = NoDecision
+    status = NoStatus
+    vary_protected = false
+  }
+
+  @requirement("REQ-CSRF-004", "Safe methods are never denied")
+  invariant SafeMethodsAlwaysAllowed {
+    (phase == Decided and method == Safe) => (decision == Allowed and status == StatusPassThrough)
+  }
+
+  @requirement("REQ-CSRF-005", "Unsafe methods with invalid target or invalid/untrusted origin are never allowed")
+  invariant InvalidOrUntrustedDenied {
+    (phase == Decided and method == Unsafe and (target == TargetInvalid or origin == OriginInvalid or origin == OriginUntrusted))
+      => (decision != Allowed and status == Status403NoStore)
+  }
+
+  @requirement("REQ-CSRF-006", "Contradictory or invalid Sec-Fetch-Site metadata is never allowed on unsafe methods")
+  invariant ContradictoryMetadataDenied {
+    (phase == Decided and method == Unsafe
+      and (site == SiteInvalid
+        or (site == SiteSameOrigin and origin == OriginAllowed)
+        or (site == SiteCrossSite and origin == OriginSame)))
+      => (decision != Allowed and status == Status403NoStore)
+  }
+
+  @requirement("REQ-CSRF-007", "Unsafe methods require either a trusted Origin or Sec-Fetch-Site: same-origin")
+  invariant UnsafeRequiresProof {
+    (phase == Decided and method == Unsafe and decision == Allowed)
+      => (target == TargetValid and (origin == OriginSame or origin == OriginAllowed or site == SiteSameOrigin))
+  }
+
+  @requirement("REQ-CSRF-008", "Middleware always applies Vary protection and returns 403 no-store on denial")
+  invariant ResponseContractHolds {
+    phase == Decided => (
+      vary_protected
+      and ((decision == Allowed) == (status == StatusPassThrough))
+      and ((decision != Allowed) == (status == Status403NoStore))
+    )
+  }
+}
