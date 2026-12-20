@@ -1,0 +1,37 @@
+# Coverage ledger
+
+The first three columns list the public declaration inventory for the six subpath modules. Each class appears in the values column; it also names a type. TypeScript's package bindings are not obligations on the ABI of a foreign-language library.
+
+| Subpath            | Values                                                                       | Type only                                 | Port contract                                                        |
+| ------------------ | ---------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| accepts            | ParseError parse negotiate negotiateHeaders negotiateRequest negotiateEffect | Kind Preference Parsed                    | A1..A4                                                               |
+| cacheControl       | ConfigError ParseError parse format middleware                               | Directives                                | C1..C2                                                               |
+| conditionalRequest | ConfigError parseEtag matches evaluate apply middleware                      | Decision Evaluation Validators            | P1..P4                                                               |
+| csrf               | ConfigError decide middleware                                                | Config Decision Request                   | O1..O3                                                               |
+| responseCache      | ConfigError make                                                             | Options                                   | R1..R5; the returned object exposes `middleware` and `invalidateAll` |
+| secureHeaders      | ConfigError serializeContentSecurityPolicy headers middleware                | Config ContentSecurityPolicy CspDirective | S1..S4                                                               |
+
+## Model coverage and reimplementation obligations
+
+`PolicyDecisions`, `PublicRoute`, `CacheOverlap`, `NegotiationFold`, `CacheRules`, and `Representation` are the FSL systems in `model/`. Different models answer different questions: a point-wise decision table is not a persistent store and a response wrapper is not a parser. The TypeScript unit and integration tests under `src/*.test.ts` verify the reference binding; a reimplementation in another language must satisfy the host obligations below independently.
+
+| Rules                                                     | Formal model coverage                                                                                                        | Host obligations for an independent reimplementation                                                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A1..A2 header/offer syntax, first failure and parsed data | `NegotiationFold` specifies quote/escape scanning and error classification; `PolicyDecisions` covers top-level wire classes. | Enforce exact code-unit, member, offer, and parameter limits and preserve first-failure precedence on raw inputs.                         |
+| A3..A4 selection and adapters                             | `NegotiationFold` specifies specificity, quality folding, implicit identity, and server-order tie-breaking.                  | Normalize or reject header bytes at the host HTTP boundary without consuming request bodies.                                              |
+| C1..C2 parse, canonicalize, apply                         | `CacheRules` specifies directive syntax/duplicates; `PolicyDecisions` and `PublicRoute` cover policy formatting and headers. | Verify integer/string bounds and canonical directive formatting in the target runtime.                                                    |
+| P1..P2 tags, dates, priority                              | `PolicyDecisions` specifies the full RFC 9110 precondition precedence order across all validator combinations.               | Map missing/invalid date values accurately and distinguish absent headers from present non-matching headers.                              |
+| P3..P4 final representation                               | `Representation` specifies preserve, hash, apply, 304, and 412 transitions and header/cookie retention.                      | Exercise final-hook ordering with the target runtime's compression and SHA-256 digest service without buffering streams.                  |
+| O1..O3 origin, metadata and side effects                  | `PolicyDecisions` and `PublicRoute` specify origin/Sec-Fetch-Site decisions, `Vary`, and `403 no-store` denial behavior.     | Supply WHATWG-compatible URL normalization and trusted request target resolution without trusting forwarded headers.                      |
+| R1..R2 allocation and identity                            | `CacheRules` specifies lookup eligibility and blocking request headers.                                                      | Implement bounded LRU storage, request authority/target keying, per-instance generation, and body cloning in the target runtime.          |
+| R3..R4 admission and freshness                            | `CacheRules` specifies response admission, lifetime/age source selection, and publication eligibility.                       | Handle status, cookies, `Vary`, body limits, clock rollback, subsecond rounding, and exact expiration boundaries accurately.              |
+| R5 state and in-flight work                               | `PublicRoute` covers sequential expiry and invalidation; `CacheOverlap` covers concurrent misses and stale retirement.       | Enforce generation rechecks before insertion under the target runtime's concurrency model.                                                |
+| S1..S4 defaults, config, headers                          | `PolicyDecisions` covers HSTS and CSP validation rules.                                                                      | Preserve CSP directive insertion order, snapshot config at construction, and keep default header sets immutable.                          |
+| X effects and order                                       | `PublicRoute` models composed middleware execution order and side-effect boundaries.                                         | Preserve original handler failures/defects across middleware and choose explicit scheduling and compression order at the host HTTP hooks. |
+
+## Guidelines for a foreign implementation
+
+1. Implement from [the port contract](public-contract.md), the FSL models in `model/`, and standard host primitives without importing the TypeScript library.
+2. Generate conformance vectors from the FSL models with `fslc conformance` and bind each abstract action to actual wire inputs in the target language.
+3. Add raw and boundary tests for every rule row, testing both at and immediately outside each parser/size/time limit.
+4. Explicitly verify target-runtime ports (WHATWG URL normalization, IMF-fixdate parsing, clock/age arithmetic, SHA-256 hashing, and body streaming) against the obligations above.
