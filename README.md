@@ -49,7 +49,7 @@ Same-origin `POST /echo` returns its request body; untrusted cross-site writes r
 
 - Standalone parsers for `Accept` and Cache-Control headers.
 - Conditional requests and bounded caching for public GET responses.
-- Origin checks and response security headers for browser-facing routes.
+- Origin checks, IP restriction, signed cookies, request IDs, server timing, trailing-slash redirects, and response security headers for browser-facing routes.
 - ESM subpath exports with TypeScript declarations.
 
 See [non-functional requirements](./docs/non-functional-requirements.md) for parser limits, response budgets, and the limits applications must configure separately.

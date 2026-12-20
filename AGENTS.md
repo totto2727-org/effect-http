@@ -1,6 +1,6 @@
 # @totto2727/effect-http
 
-HTTP content negotiation, cache policies, conditional requests, and security middleware for Effect 4, published as six ESM subpath modules (`accepts`, `cacheControl`, `conditionalRequest`, `csrf`, `responseCache`, `secureHeaders`) with no root barrel export.
+HTTP content negotiation, cache policies, conditional requests, security, request ID, signed cookies, server timing, IP restriction, and canonical trailing-slash middleware for Effect 4, published as eleven ESM subpath modules (`accepts`, `cacheControl`, `conditionalRequest`, `csrf`, `ipRestriction`, `requestId`, `responseCache`, `secureHeaders`, `serverTiming`, `signedCookies`, `trailingSlash`) with no root barrel export.
 
 ## Commands
 
@@ -24,6 +24,6 @@ Run from the repository root with Node.js 24, pnpm (`packageManager`), and `vp` 
 ## Upstream and packaging rules
 
 - Keep `origin` on `totto2727-org/effect-http` and `upstream` on `honojs/hono`. Update `docs/hono-compatibility.md`, `docs/upstream-differences.md`, and the [Hono migration guide](.agents/skills/effect-http/references/hono-to-effect/README.md) (and preserve `NOTICE`) whenever Hono comparisons or dispositions change.
-- Keep Effect as a peer + dev dependency with zero unnecessary runtime dependencies; publish only the six module subpaths (no `src/index.ts`).
+- Keep Effect as a peer + dev dependency with zero unnecessary runtime dependencies; publish only the eleven module subpaths (no `src/index.ts`).
 - Keep `pnpm-workspace.yaml` `minimumReleaseAge: 1440` (`minimumReleaseAgeStrict: true`), Vite+ catalog/overrides, and `.gitignore`-derived ignore patterns via `@totto2727/gitignore-patterns`.
 - Keep `AGENTS.md` canonical (no `CLAUDE.md`, CLI, or `package.nix`). Publication runs on pushes to `main` via `.github/workflows/publish.yml`; do not modify workflows or trigger publication without explicit approval.

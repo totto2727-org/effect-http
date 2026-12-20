@@ -1,6 +1,6 @@
 {
   "name": "@totto2727/effect-http",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Small HTTP negotiation, caching, and security utilities for Effect",
   "license": "MIT",
   "repository": {
@@ -32,6 +32,14 @@
       "types": "./dist/csrf.d.ts",
       "import": "./dist/csrf.js"
     },
+    "./ipRestriction": {
+      "types": "./dist/ipRestriction.d.ts",
+      "import": "./dist/ipRestriction.js"
+    },
+    "./requestId": {
+      "types": "./dist/requestId.d.ts",
+      "import": "./dist/requestId.js"
+    },
     "./responseCache": {
       "types": "./dist/responseCache.d.ts",
       "import": "./dist/responseCache.js"
@@ -39,6 +47,18 @@
     "./secureHeaders": {
       "types": "./dist/secureHeaders.d.ts",
       "import": "./dist/secureHeaders.js"
+    },
+    "./serverTiming": {
+      "types": "./dist/serverTiming.d.ts",
+      "import": "./dist/serverTiming.js"
+    },
+    "./signedCookies": {
+      "types": "./dist/signedCookies.d.ts",
+      "import": "./dist/signedCookies.js"
+    },
+    "./trailingSlash": {
+      "types": "./dist/trailingSlash.d.ts",
+      "import": "./dist/trailingSlash.js"
     }
   },
   "publishConfig": {
