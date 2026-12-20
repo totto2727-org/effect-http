@@ -217,7 +217,7 @@ const Routes = HttpRouter.addAll([HttpRouter.route('GET', '/products', listProdu
 
 For project boundaries and development commands, see [AGENTS.md](./AGENTS.md).
 Use the [effect-http agent skill](./.agents/skills/effect-http/SKILL.md) and [Hono migration guide](./.agents/skills/effect-http/references/hono-to-effect/README.md) for policy recipes and Hono import replacements.
-See [docs/formal/README.md](./docs/formal/README.md) for the formal FSL public contract and replay suite, [docs/hono-compatibility.md](./docs/hono-compatibility.md) for the Hono import-path disposition table, and [docs/upstream-differences.md](./docs/upstream-differences.md) for upstream comparison details.
+See [docs/formal/README.md](./docs/formal/README.md) for the formal FSL public contract, [docs/hono-compatibility.md](./docs/hono-compatibility.md) for the Hono import-path disposition table, and [docs/upstream-differences.md](./docs/upstream-differences.md) for upstream comparison details.
 
 ## License
 

@@ -10,7 +10,7 @@ Run from the repository root with Node.js 24, pnpm (`packageManager`), and `vp` 
 - `vp run fix`: Apply Vite+ formatting and supported lint fixes (`vp check --fix`).
 - `vp test run src/<module>.test.ts`: Run focused module tests.
 - `vp run --no-cache ci`: Run formatting, lint (`@totto2727/oxlint/preset/library`), strict typecheck, tests, and `vp pack` build.
-- `bash docs/formal/verify.sh`: Verify the formal FSL models and replay suites under `docs/formal/` (requires `fslc`, `jq`, Python 3).
+- `fslc fmt --check`, `fslc check --strict-tags`, `fslc lint`, `fslc verify --no-cache --strict-tags --engine explicit --depth 8`: Verify each FSL model under `docs/formal/model/*.fsl` (see [docs/formal/README.md](./docs/formal/README.md)).
 - `vp pm pack --pack-destination tmp`: Create a consumer tarball under ignored `tmp/` (remove temporary TypeScript consumers before whole-project checks).
 
 ## Architecture and boundaries
@@ -18,7 +18,7 @@ Run from the repository root with Node.js 24, pnpm (`packageManager`), and `vp` 
 - Keep reusable parsers and policy decisions pure and synchronous (`Result`/`Option`) independent of HTTP middleware; preserve error/environment types without calling `Effect.provide` inside middleware.
 - Use Effect primitives (`Result`, `Option`, `Data.TaggedError`, `Ref`, `Record`, `Schema.URLFromString`, `HttpServerRequest.toURL`) rather than custom URL parsers, handwritten result unions, or mutable accumulators.
 - Fail closed on malformed external input; never buffer arbitrary streams or cache authenticated/cookie-bearing requests by default. Keep parser limits and response budgets aligned with [docs/non-functional-requirements.md](./docs/non-functional-requirements.md).
-- Formal public contracts and executable replay suites live in [docs/formal/README.md](./docs/formal/README.md) (`docs/formal/model/*.fsl`). Keep them aligned with implementation changes.
+- Formal public contracts and FSL models live in [docs/formal/README.md](./docs/formal/README.md) (`docs/formal/model/*.fsl`). Keep them aligned with implementation changes.
 - Do not recreate Hono context/routers/JSX or capabilities already covered by Effect or `effront`. Prefer stricter documented security semantics over byte-for-byte Hono parity.
 
 ## Upstream and packaging rules
