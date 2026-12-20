@@ -1,0 +1,67 @@
+fsl 5
+
+spec NegotiationFold {
+  enum Mode {
+    Outside, Quoted, Escaped
+  }
+
+  enum Symbol {
+    Ordinary, Quote, Backslash, Comma, Semicolon
+  }
+
+  enum Ordering {
+    Less, Equal, Greater
+  }
+
+  enum Output {
+    Literal, MemberEnd, PartEnd, Replace, Keep
+  }
+
+  // SRC: src/accepts.ts:100-113,209-243,271-281. A finite transducer over symbolic
+  // input, not a bound on actual string length or array cardinality. The external fold
+  // keeps original slices, validated parameters, ranks and integer thousandths of quality.
+  state {
+    mode: Mode, output: Output
+  }
+
+  init {
+    mode = Outside output = Literal
+  }
+
+  @requirement("REQ-NEGOTIATION-001", "Only delimiters outside quotes split members or parts; escaped quotes never close a quoted value")
+  action scan(symbol: Symbol) {
+    output = if mode == Outside and symbol == Comma then MemberEnd else
+    if mode == Outside and symbol == Semicolon then PartEnd else Literal
+    mode = if mode == Escaped then Quoted else
+    if symbol == Quote then(if mode == Outside then Quoted else Outside) else
+    if mode == Quoted and symbol == Backslash then Escaped else mode
+  }
+
+  // SRC: src/accepts.ts:228-243. rank compares candidate specificity to current best;
+  // quality compares candidate quality to current best. An unmatched range cannot win.
+  @requirement("REQ-NEGOTIATION-002", "A matching range wins by higher specificity or lower quality at equal specificity")
+  action considerRange(matched: Bool, rank: Ordering, quality: Ordering) {
+    output = if matched and(rank == Greater or(rank == Equal and quality == Less)) then Replace else Keep
+  }
+
+  // SRC: src/accepts.ts:271-281. Initial winner is absent with quality zero.
+  @requirement("REQ-NEGOTIATION-003", "Only a strictly better quality replaces the chosen offer, preserving the first tie")
+  action considerOffer(quality: Ordering) {
+    output = if quality == Greater then Replace else Keep
+  }
+
+  @requirement("INV-NEGOTIATION-004", "A separator event cannot move into or out of a quoted value")
+  trans separatorsAreOutside {
+    (output != MemberEnd and output != PartEnd) or(old(mode) == Outside and mode == Outside)
+  }
+
+  @requirement("REQ-NEGOTIATION-005", "A quoted escape and a real separator are both reachable")
+  reachable escapedByte {
+    mode == Escaped
+  }
+
+  @requirement("REQ-NEGOTIATION-005", "A quoted escape and a real separator are both reachable")
+  reachable separator {
+    output == MemberEnd
+  }
+}

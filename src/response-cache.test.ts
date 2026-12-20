@@ -121,6 +121,22 @@ describe('eviction and request eligibility', () => {
     }),
   )
 
+  live('does not serve or overwrite a warm public entry on requests with credentials', () =>
+    Effect.gen(function* () {
+      const { handler } = yield* fixture()
+      expect(yield* Effect.promise(async () => readBody(handler, rootRequest()))).toBe('1')
+      expect(
+        yield* Effect.promise(async () => readBody(handler, rootRequest({ headers: { authorization: 'Bearer x' } }))),
+      ).toBe('2')
+      expect(yield* Effect.promise(async () => readBody(handler, rootRequest({ headers: { cookie: 'id=x' } })))).toBe(
+        '3',
+      )
+      const hit = yield* Effect.promise(async () => handler(rootRequest()))
+      yield* Effect.promise(async () => expect(hit.text()).resolves.toBe('1'))
+      expect(hit.headers.has('age')).toBe(true)
+    }),
+  )
+
   live.each([
     { authorization: 'Bearer x' },
     { cookie: 'id=x' },

@@ -26,7 +26,7 @@ export default defineConfig({
   lint: {
     ...preset,
     globals: { FormData: 'readonly', Request: 'readonly' },
-    ignorePatterns,
+    ignorePatterns: [...ignorePatterns, '.agents/skills/**', 'docs/formal/**'],
     options: { ...preset.options, typeCheck: true },
   },
   pack: {

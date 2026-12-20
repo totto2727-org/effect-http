@@ -152,4 +152,62 @@ describe('composed write policies', () => {
       expect({ status: allowed.status, writes: yield* Ref.get(writes) }).toStrictEqual({ status: 204, writes: 1 })
     }),
   )
+
+  live('keeps warm cache intact on denied writes and invalidates on accepted writes', () =>
+    Effect.gen(function* () {
+      const { cache, executions, handler } = yield* cachedPage
+      const englishText = yield* Ref.make('en')
+      const writeHandler = HttpEffect.toWebHandler(
+        Effect.gen(function* () {
+          yield* Ref.set(englishText, 'updated')
+          yield* cache.invalidateAll
+          return HttpServerResponse.empty({ status: 204 })
+        }).pipe(Csrf.middleware(), SecureHeaders.middleware()),
+      )
+      const initial = yield* runGet(handler, 'en')
+      expect(yield* readText(initial)).toBe('en')
+      const denied = yield* Effect.promise(async () =>
+        writeHandler(
+          new Request('https://example.com/content', {
+            headers: { origin: 'https://other.example' },
+            method: 'POST',
+          }),
+        ),
+      )
+      expect({
+        cache: denied.headers.get('cache-control'),
+        executions: yield* Ref.get(executions),
+        frames: denied.headers.get('x-frame-options'),
+        status: denied.status,
+        text: yield* Ref.get(englishText),
+        warmBody: yield* readText(yield* runGet(handler, 'en')),
+      }).toStrictEqual({
+        cache: 'no-store',
+        executions: 1,
+        frames: 'DENY',
+        status: 403,
+        text: 'en',
+        warmBody: 'en',
+      })
+
+      const accepted = yield* Effect.promise(async () =>
+        writeHandler(
+          new Request('https://example.com/content', {
+            headers: { origin: 'https://example.com' },
+            method: 'POST',
+          }),
+        ),
+      )
+      yield* runGet(handler, 'en')
+      expect({
+        acceptedStatus: accepted.status,
+        executions: yield* Ref.get(executions),
+        text: yield* Ref.get(englishText),
+      }).toStrictEqual({
+        acceptedStatus: 204,
+        executions: 2,
+        text: 'updated',
+      })
+    }),
+  )
 })

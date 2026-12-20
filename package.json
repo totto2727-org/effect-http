@@ -11,7 +11,8 @@
     "dist",
     "NOTICE",
     "docs/upstream-differences.md",
-    "docs/hono-compatibility.md"
+    "docs/hono-compatibility.md",
+    "docs/non-functional-requirements.md"
   ],
   "type": "module",
   "exports": {

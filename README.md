@@ -52,6 +52,8 @@ Same-origin `POST /echo` returns its request body; untrusted cross-site writes r
 - Origin checks and response security headers for browser-facing routes.
 - ESM subpath exports with TypeScript declarations.
 
+See [non-functional requirements](./docs/non-functional-requirements.md) for parser limits, response budgets, and the limits applications must configure separately.
+
 ## Prerequisites
 
 - **Node.js 24 or newer** and an ESM project.
@@ -213,8 +215,9 @@ const Routes = HttpRouter.addAll([HttpRouter.route('GET', '/products', listProdu
 
 ## Development
 
-For project structure and development commands, see [AGENTS.md](./AGENTS.md).
-See the [Hono import-path table](./docs/hono-compatibility.md) and [upstream record](./docs/upstream-differences.md) for migration details.
+For project boundaries and development commands, see [AGENTS.md](./AGENTS.md).
+Use the [effect-http agent skill](./.agents/skills/effect-http/SKILL.md) and [Hono migration guide](./.agents/skills/effect-http/references/hono-to-effect/README.md) for policy recipes and Hono import replacements.
+See [docs/formal/README.md](./docs/formal/README.md) for the formal FSL public contract and replay suite, [docs/hono-compatibility.md](./docs/hono-compatibility.md) for the Hono import-path disposition table, and [docs/upstream-differences.md](./docs/upstream-differences.md) for upstream comparison details.
 
 ## License
 
