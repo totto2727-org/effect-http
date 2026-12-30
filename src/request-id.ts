@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Option, Predicate, String } from 'effect'
+import { Context, Data, Effect, Option, Predicate, Schema, String } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { HttpEffect, HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 
@@ -14,17 +14,15 @@ export class ConfigError extends Data.TaggedError('RequestIdConfigError')<{
 
 export const RequestId = Context.Service<string>('@totto2727/effect-http/RequestId')
 
-export interface Config {
+export const ConfigSchema = Schema.Struct({
   /** Whether to accept a validated incoming request header instead of always generating a new ID. Defaults to false. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly acceptIncoming?: boolean
+  acceptIncoming: Schema.optionalKey(Schema.Boolean),
   /** Response (and optional incoming) header name. Defaults to `x-request-id`. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly headerName?: string
+  headerName: Schema.optionalKey(Schema.String),
   /** Maximum accepted incoming request ID length. Defaults to 255. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly maxLength?: number
-}
+  maxLength: Schema.optionalKey(Schema.Number),
+})
+export type Config = typeof ConfigSchema.Type
 
 const validateHeaderName = (headerName: string): string => {
   const normalized = String.toLowerCase(headerName)

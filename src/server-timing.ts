@@ -18,10 +18,9 @@ export type Metric = Readonly<{
   name: string
 }>
 
-export interface Service {
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly record: (metric: Metric) => Effect.Effect<void>
-}
+export type Service = Readonly<{
+  record: (metric: Metric) => Effect.Effect<void>
+}>
 
 export const ServerTiming = Context.Service<Service>('@totto2727/effect-http/ServerTiming')
 

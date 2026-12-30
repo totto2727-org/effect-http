@@ -1,4 +1,4 @@
-import { Array, Data, Effect, Iterable, Option, Predicate, Record, Result, String, pipe } from 'effect'
+import { Array, Data, Effect, Iterable, Option, Predicate, Record, Result, Schema, String, pipe } from 'effect'
 import { HttpServerRequest } from 'effect/http'
 
 import type { HeaderText, ParameterKey, ParameterText, PreferenceValue, QualityValue } from './accepts-grammar.ts'
@@ -17,30 +17,25 @@ import {
 import { effectiveQuality } from './accepts-quality.ts'
 
 /** The four independent HTTP preference grammars. */
-export type Kind = 'mediaType' | 'language' | 'encoding' | 'charset'
+export const KindSchema = Schema.Literals(['mediaType', 'language', 'encoding', 'charset'])
+export type Kind = typeof KindSchema.Type
 
 export class ParseError extends Data.TaggedError('AcceptsParseError')<{
   kind: Kind
   reason: string
 }> {}
 
-export interface Preference {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly value: PreferenceValue
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly parameters: Readonly<Record<string, ParameterText>>
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly quality: QualityValue
-}
+export type Preference = Readonly<{
+  parameters: Readonly<Record<string, ParameterText>>
+  quality: QualityValue
+  value: PreferenceValue
+}>
 
-export interface Parsed {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly kind: Kind
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly missing: boolean
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable parser results.
-  readonly preferences: readonly Preference[]
-}
+export type Parsed = Readonly<{
+  kind: Kind
+  missing: boolean
+  preferences: Readonly<Preference[]>
+}>
 
 const names = {
   charset: 'accept-charset',

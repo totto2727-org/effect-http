@@ -14,23 +14,20 @@ import {
 } from 'effect'
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 
-export interface Config {
+export const ConfigSchema = Schema.Struct({
   /** Additional exact HTTP(S) origins. Paths, credentials, query strings, and fragments are rejected after URL normalization. */
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly allowedOrigins?: readonly string[]
-}
+  allowedOrigins: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+export type Config = typeof ConfigSchema.Type
 
-export interface Request {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly method: string
+export const RequestSchema = Schema.Struct({
+  method: Schema.String,
+  origin: Schema.optional(Schema.String),
+  secFetchSite: Schema.optional(Schema.String),
   /** Absolute request target URL, obtained without trusting forwarded headers. */
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly url: string
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly origin?: string | undefined
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly secFetchSite?: string | undefined
-}
+  url: Schema.String,
+})
+export type Request = typeof RequestSchema.Type
 
 export type Decision =
   | Readonly<{ allowed: true }>

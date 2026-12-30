@@ -1,4 +1,4 @@
-import { Array, Data, Effect, Option, String } from 'effect'
+import { Array, Data, Effect, Option, Schema, String } from 'effect'
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 
 const movedPermanentlyStatus = 301
@@ -10,20 +10,21 @@ const sliceStart = 0
 const defaultMethods = ['GET', 'HEAD'] as const
 const allowedStatuses = [movedPermanentlyStatus, foundStatus, temporaryRedirectStatus, permanentRedirectStatus] as const
 
-export type Mode = 'append' | 'trim'
-export type RedirectStatus = (typeof allowedStatuses)[number]
+export const ModeSchema = Schema.Literals(['append', 'trim'])
+export type Mode = typeof ModeSchema.Type
 
-export interface Config {
+export const RedirectStatusSchema = Schema.Literals(allowedStatuses)
+export type RedirectStatus = typeof RedirectStatusSchema.Type
+
+export const ConfigSchema = Schema.Struct({
   /** HTTP methods eligible for canonical redirect. Defaults to `['GET', 'HEAD']`. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly methods?: Readonly<string[]>
+  methods: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Whether to trim or append trailing slashes on non-root paths. Defaults to `'trim'`. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly mode?: Mode
+  mode: Schema.optionalKey(ModeSchema),
   /** Redirect status code. Defaults to 308. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly status?: RedirectStatus
-}
+  status: Schema.optionalKey(RedirectStatusSchema),
+})
+export type Config = typeof ConfigSchema.Type
 
 export class ConfigError extends Data.TaggedError('TrailingSlashConfigError')<{
   message: string

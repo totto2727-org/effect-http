@@ -1,25 +1,23 @@
-import { Array, Data, Effect, Option, pipe, Result } from 'effect'
+import { Array, Data, Effect, Option, pipe, Result, Schema } from 'effect'
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { IpNetwork, NetAddress } from 'effect/net'
 
 const forbiddenStatus = 403
 
-export type AddressSource = 'peer' | 'remote'
+export const AddressSourceSchema = Schema.Literals(['peer', 'remote'])
+export type AddressSource = typeof AddressSourceSchema.Type
 
-export interface Config {
-  /** CIDR ranges or single IP addresses to allow. When omitted or empty, non-denied addresses are allowed only if `allowEmptyAllowList` is true. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly allowList?: Readonly<string[]>
+export const ConfigSchema = Schema.Struct({
   /** When true and `allowList` is empty, any valid address not in `denyList` is allowed. Defaults to false (fail-closed). */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly allowEmptyAllowList?: boolean
+  allowEmptyAllowList: Schema.optionalKey(Schema.Boolean),
+  /** CIDR ranges or single IP addresses to allow. When omitted or empty, non-denied addresses are allowed only if `allowEmptyAllowList` is true. */
+  allowList: Schema.optionalKey(Schema.Array(Schema.String)),
   /** CIDR ranges or single IP addresses to deny. Evaluated before `allowList`. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly denyList?: Readonly<string[]>
+  denyList: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Which request address to inspect (`remote` uses trusted-proxy normalized address; `peer` uses direct transport peer). Defaults to `remote`. */
-  // oxlint-disable-next-line rules/no-readonly -- Exported interfaces preserve declaration merging and immutable inputs.
-  readonly source?: AddressSource
-}
+  source: Schema.optionalKey(AddressSourceSchema),
+})
+export type Config = typeof ConfigSchema.Type
 
 export type Decision =
   | Readonly<{ allowed: true }>

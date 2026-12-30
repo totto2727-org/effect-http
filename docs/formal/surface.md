@@ -2,14 +2,19 @@
 
 The first three columns list the public declaration inventory for the six subpath modules. Each class appears in the values column; it also names a type. TypeScript's package bindings are not obligations on the ABI of a foreign-language library.
 
-| Subpath            | Values                                                                       | Type only                                 | Port contract                                                        |
-| ------------------ | ---------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
-| accepts            | ParseError parse negotiate negotiateHeaders negotiateRequest negotiateEffect | Kind Preference Parsed                    | A1..A4                                                               |
-| cacheControl       | ConfigError ParseError parse format middleware                               | Directives                                | C1..C2                                                               |
-| conditionalRequest | ConfigError parseEtag matches evaluate apply middleware                      | Decision Evaluation Validators            | P1..P4                                                               |
-| csrf               | ConfigError decide middleware                                                | Config Decision Request                   | O1..O3                                                               |
-| responseCache      | ConfigError make                                                             | Options                                   | R1..R5; the returned object exposes `middleware` and `invalidateAll` |
-| secureHeaders      | ConfigError serializeContentSecurityPolicy headers middleware                | Config ContentSecurityPolicy CspDirective | S1..S4                                                               |
+| Subpath            | Values                                                                                                                  | Type only                                 | Port contract                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| accepts            | KindSchema ParseError parse negotiate negotiateHeaders negotiateRequest negotiateEffect                                 | Kind Preference Parsed                    | A1..A4                                                               |
+| cacheControl       | DirectivesSchema ConfigError ParseError parse format middleware                                                         | Directives                                | C1..C2                                                               |
+| conditionalRequest | ConfigError parseEtag matches evaluate apply middleware                                                                 | Decision Evaluation Validators            | P1..P4                                                               |
+| csrf               | ConfigSchema RequestSchema ConfigError decide middleware                                                                | Config Decision Request                   | O1..O3                                                               |
+| ipRestriction      | AddressSourceSchema ConfigSchema ConfigError compile decide middleware                                                  | AddressSource Config Decision Policy      | Pure CIDR allow/deny + fail-closed 403 middleware                    |
+| requestId          | RequestId ConfigSchema ConfigError parseIncoming middleware                                                             | Config                                    | Per-request ID service, log annotation, and response header          |
+| responseCache      | OptionsSchema ConfigError make                                                                                          | Options                                   | R1..R5; the returned object exposes `middleware` and `invalidateAll` |
+| secureHeaders      | HstsConfigSchema ContentSecurityPolicySchema ConfigSchema ConfigError serializeContentSecurityPolicy headers middleware | Config ContentSecurityPolicy CspDirective | S1..S4                                                               |
+| serverTiming       | ServerTiming ConfigError format measure middleware                                                                      | Metric Service                            | Request-local Server-Timing collector and RFC header formatter       |
+| signedCookies      | ConfigError sign verify read set                                                                                        | CookieInput VerifyError                   | Domain-separated HMAC-SHA256 signed cookies with key rotation        |
+| trailingSlash      | ModeSchema RedirectStatusSchema ConfigSchema ConfigError resolveLocation middleware                                     | Config Mode RedirectStatus                | Safe local-path canonical trailing-slash redirect                    |
 
 ## Model coverage and reimplementation obligations
 

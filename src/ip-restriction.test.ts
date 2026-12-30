@@ -1,8 +1,10 @@
 import { describe, expect, live, test } from '@effect/vitest'
-import { Effect, Option, Ref } from 'effect'
+import { Effect, Option, Ref, Result, Schema } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 
 import * as IpRestriction from './ip-restriction.ts'
+
+const decodeConfig = Schema.decodeUnknownResult(IpRestriction.ConfigSchema)
 
 const requestWithAddress = (
   remoteAddress: Option.Option<string>,
@@ -12,6 +14,11 @@ const requestWithAddress = (
 
 describe('ipRestriction policy compilation and pure decisions', () => {
   test('validates rules at startup and rejects invalid CIDR inputs', () => {
+    const decoded = decodeConfig({
+      allowList: ['192.0.2.0/24'],
+      source: 'remote',
+    })
+    expect(Result.isSuccess(decoded)).toBe(true)
     expect(() => IpRestriction.compile({ allowList: ['not-an-ip'] })).toThrow(IpRestriction.ConfigError)
     expect(() => IpRestriction.compile({ denyList: ['192.0.2.0/99'] })).toThrow(IpRestriction.ConfigError)
   })
