@@ -14,23 +14,20 @@ import {
 } from 'effect'
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from 'effect/http'
 
-export interface Config {
+export const ConfigSchema = Schema.Struct({
   /** Additional exact HTTP(S) origins. Paths, credentials, query strings, and fragments are rejected after URL normalization. */
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly allowedOrigins?: readonly string[]
-}
+  allowedOrigins: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+export type Config = typeof ConfigSchema.Type
 
-export interface Request {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly method: string
+export const RequestSchema = Schema.Struct({
+  method: Schema.String,
+  origin: Schema.optional(Schema.String),
+  secFetchSite: Schema.optional(Schema.String),
   /** Absolute request target URL, obtained without trusting forwarded headers. */
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly url: string
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly origin?: string | undefined
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly secFetchSite?: string | undefined
-}
+  url: Schema.String,
+})
+export type Request = typeof RequestSchema.Type
 
 export type Decision =
   | Readonly<{ allowed: true }>
@@ -44,19 +41,21 @@ export class ConfigError extends Data.TaggedError('ConfigError')<{
   cause: Schema.SchemaError
 }> {}
 
-const HttpUrl = Schema.URLFromString.check(
+const HttpUrl = Schema.URL.check(
   Schema.makeFilter((url) => (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password),
 ).pipe(Schema.brand('CsrfHttpUrl'))
-const OriginValue = HttpUrl.check(Schema.makeFilter((url) => url.pathname === '/' && !url.search && !url.hash)).pipe(
-  Schema.decodeTo(Schema.String, {
-    decode: SchemaGetter.transform((url) => url.origin),
-    encode: SchemaGetter.forbiddenEncoding,
-  }),
-  Schema.brand('CsrfOrigin'),
-)
+const OriginValue = Schema.URLFromString.pipe(Schema.decodeTo(HttpUrl))
+  .check(Schema.makeFilter((url) => url.pathname === '/' && !url.search && !url.hash))
+  .pipe(
+    Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.transform((url) => url.origin),
+      encode: SchemaGetter.forbiddenEncoding,
+    }),
+    Schema.brand('CsrfOrigin'),
+  )
 type Origin = typeof OriginValue.Type
 const decodeUrl = Schema.decodeUnknownOption(Schema.URLFromString)
-const parseUrl = Schema.decodeUnknownOption(HttpUrl)
+const validateHttpUrl = Schema.decodeUnknownOption(HttpUrl)
 const decodeOrigin = Schema.decodeUnknownResult(OriginValue)
 const parseOrigin = (value: string): Option.Option<Origin> => Result.getSuccess(decodeOrigin(value))
 
@@ -101,11 +100,15 @@ const evaluateProof = (
     : { allowed: false, reason: 'missing-proof' }
 }
 
-const evaluate = (request: Request, allowedOrigins: HashSet.HashSet<Origin>): Decision => {
+const evaluate = (
+  request: Omit<Request, 'url'>,
+  allowedOrigins: HashSet.HashSet<Origin>,
+  resolveTarget: () => Option.Option<URL>,
+): Decision => {
   if (Array.contains(['GET', 'HEAD', 'OPTIONS'], String.toUpperCase(request.method))) {
     return { allowed: true }
   }
-  const target = parseUrl(request.url)
+  const target = Option.flatMap(resolveTarget(), validateHttpUrl)
   if (Option.isNone(target)) {
     return { allowed: false, reason: 'invalid-target' }
   }
@@ -122,7 +125,8 @@ const evaluate = (request: Request, allowedOrigins: HashSet.HashSet<Origin>): De
  * @param {Config} config - Additional exact origins to allow.
  * @returns {Decision} The decision, including a reason when it denies the request.
  */
-export const decide = (request: Request, config?: Config): Decision => evaluate(request, origins(config))
+export const decide = (request: Request, config?: Config): Decision =>
+  evaluate(request, origins(config), () => decodeUrl(request.url))
 
 const vary = (response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse => {
   const existing = pipe(response.headers['vary'] ?? '', String.split(','), Array.map(String.trim))
@@ -156,28 +160,17 @@ export const middleware = (
   return HttpMiddleware.make(<E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest
-      const url = pipe(
-        decodeUrl(request.originalUrl),
-        Option.match({
-          onNone: () =>
-            Predicate.isNullish(request.headers['host'])
-              ? ''
-              : pipe(
-                  HttpServerRequest.toURL(request),
-                  Option.map((target) => target.href),
-                  Option.getOrElse(() => ''),
-                ),
-          onSome: () => request.originalUrl,
-        }),
-      )
       const decision = evaluate(
         {
           method: request.method,
           origin: request.headers['origin'],
           secFetchSite: request.headers['sec-fetch-site'],
-          url,
         },
         allowedOrigins,
+        () =>
+          Option.orElse(decodeUrl(request.originalUrl), () =>
+            Predicate.isNullish(request.headers['host']) ? Option.none() : HttpServerRequest.toURL(request),
+          ),
       )
       if (!decision.allowed) {
         return vary(HttpServerResponse.empty({ headers: { 'cache-control': 'no-store' }, status: 403 }))

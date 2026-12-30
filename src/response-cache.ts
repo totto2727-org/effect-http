@@ -21,19 +21,15 @@ import { Cookies, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import type { Freshness } from './cache-freshness.ts'
 import { deriveFreshness, millisecondsPerSecond } from './cache-freshness.ts'
 
-export interface Options {
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable cache configuration.
-  readonly capacity: number
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable cache configuration.
-  readonly ttlMilliseconds: number
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable cache configuration.
-  readonly maxBodyBytes: number
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable cache configuration.
-  readonly vary: readonly string[]
+export const OptionsSchema = Schema.Struct({
+  capacity: Schema.Number,
+  maxBodyBytes: Schema.Number,
   /** Caller guarantees output depends only on target, host and declared variants, never other headers or identity. */
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable cache configuration.
-  readonly publicRoute: true
-}
+  publicRoute: Schema.Literal(true),
+  ttlMilliseconds: Schema.Number,
+  vary: Schema.Array(Schema.String),
+})
+export type Options = typeof OptionsSchema.Type
 
 type Entry = Freshness &
   Readonly<{

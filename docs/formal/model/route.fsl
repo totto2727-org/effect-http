@@ -1,0 +1,84 @@
+fsl 5
+
+spec PublicRoute {
+  enum Choice {
+    English, Japanese
+  }
+
+  enum Entry {
+    Cold, EnBody, JaBody
+  }
+
+  enum RequestClass {
+    Ordinary, Authenticated, CookieBearing, MatchingTag, WrongTag, AllowedWrite, DeniedWrite
+  }
+
+  enum Response {
+    Nothing, Representation, Unchanged, Written, Forbidden
+  }
+
+  enum Delivery {
+    NoCall, RanOrigin, UsedCache, SkippedOrigin
+  }
+
+  // SRC: src/integration.test.ts:14-69,71-95; src/responseCache.ts:174-227.
+  // One public route, two language offers, capacity one, fresh for exactly one second,
+  // zero origin delay and a fixed two-byte in-memory response per language.
+  state {
+    resident: Entry, response: Response, body: Entry, delivery: Delivery
+  }
+
+  init {
+    resident = Cold response = Nothing body = Cold delivery = NoCall
+  }
+
+  def desired(choice: Choice) = if choice == English then EnBody else JaBody
+
+  // SRC: src/accepts.ts:238-300, src/cacheControl.ts:135-140, src/responseCache.ts:194-227,
+  // src/conditionalRequest.ts:149-203, src/csrf.ts:130-151, src/secureHeaders.ts:151-160
+  @requirement("REQ-ROUTE-001", "In the reference composition only an ordinary matching request may hit; a denied write never calls the handler")
+  action request(choice: Choice, kind: RequestClass) {
+    let hit = kind == Ordinary and resident == desired(choice)
+    response = if kind == DeniedWrite then Forbidden else if kind == AllowedWrite then Written else if kind == MatchingTag then Unchanged else Representation
+    body = if kind == DeniedWrite or kind == AllowedWrite or kind == MatchingTag then Cold else desired(choice)
+    delivery = if kind == DeniedWrite then SkippedOrigin else if hit then UsedCache else RanOrigin
+    resident = if kind == Ordinary then desired(choice) else resident
+  }
+
+  // SRC: src/responseCache.ts:155-160,187-190,211-217. With lifetime 1000 ms, full-second steps,
+  // elapsed(1000) makes every current entry unreachable. This is logical, not physical, deletion.
+  @requirement("REQ-ROUTE-002", "Completed invalidation or reaching expiry makes the old representation unavailable")
+  action invalidate() {
+    resident = Cold response = Nothing body = Cold delivery = NoCall
+  }
+
+  @requirement("REQ-ROUTE-002", "Completed invalidation or reaching expiry makes the old representation unavailable")
+  action advanceOneSecond() {
+    resident = Cold response = Nothing body = Cold delivery = NoCall
+  }
+
+  @requirement("INV-ROUTE-003", "A hit returns only the resident language body and status 200")
+  invariant hitMatches {
+    delivery != UsedCache or(body != Cold and response == Representation and body == resident)
+  }
+
+  @requirement("INV-ROUTE-004", "A rejected write has no origin or body, and a 304 has no body")
+  invariant emptyResponses {
+    (response != Forbidden or(delivery == SkippedOrigin and body == Cold)) and(response != Unchanged or body == Cold)
+  }
+
+  @requirement("INV-ROUTE-005", "Denials and validator responses never replace the resident variant")
+  trans nonstoring {
+    (response != Forbidden and response != Unchanged) or resident == old(resident)
+  }
+
+  @requirement("REQ-ROUTE-006", "A real hit and a conditional response against a warm entry can occur")
+  reachable warmHit {
+    delivery == UsedCache
+  }
+
+  @requirement("REQ-ROUTE-006", "A real hit and a conditional response against a warm entry can occur")
+  reachable warm304 {
+    resident != Cold and response == Unchanged
+  }
+}

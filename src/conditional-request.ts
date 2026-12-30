@@ -75,20 +75,16 @@ const matchEtagList = (value: typeof EtagListHeader.Type, { exists, strong, tag 
 const listMatches = (value: string, comparison: TagComparison): boolean =>
   Option.exists(decodeEtagListHeader(value), (header) => matchEtagList(header, comparison))
 
-export interface Validators {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly etag?: Etag.Etag | undefined
-  // oxlint-disable-next-line rules/no-readonly, typescript/no-restricted-types -- The merged public validator exposes an immutable native Date input and normalizes it at the boundary.
-  readonly lastModified?: Date | undefined
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly exists?: boolean | undefined
-}
-export interface Evaluation extends Validators {
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly method: string
-  // oxlint-disable-next-line rules/no-readonly -- These exported interfaces preserve declaration merging and immutable inputs.
-  readonly headers: Readonly<Record<string, string | undefined>>
-}
+export type Validators = Readonly<{
+  etag?: Etag.Etag | undefined
+  exists?: boolean | undefined
+  lastModified?: typeof Schema.Date.Type | undefined
+}>
+export type Evaluation = Validators &
+  Readonly<{
+    headers: Readonly<Record<string, string | undefined>>
+    method: string
+  }>
 export type Decision = 'Proceed' | 'NotModified' | 'PreconditionFailed'
 
 const compareDate = (

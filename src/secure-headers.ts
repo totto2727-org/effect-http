@@ -1,25 +1,6 @@
 import { Array, Data, Effect, Number, Option, Predicate, Record, Schema } from 'effect'
 import { HttpMiddleware, HttpServerResponse } from 'effect/http'
 
-/** Static CSP only. Generate application-specific randomness outside this module. */
-export type ContentSecurityPolicy = Partial<Readonly<Record<CspDirective, Readonly<string[]>>>>
-
-export interface Config {
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly frameOptions?: typeof FrameOptions.Type | false
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly referrerPolicy?: typeof ReferrerPolicy.Type | false
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly crossOriginOpenerPolicy?: typeof CrossOriginOpenerPolicy.Type | false
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly crossOriginResourcePolicy?: typeof CrossOriginResourcePolicy.Type | false
-  /** Opt in only when the deployment is HTTPS-only. maxAge is an integer number of seconds. */
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly hsts?: { readonly maxAge: number; readonly includeSubDomains?: boolean; readonly preload?: boolean }
-  // oxlint-disable-next-line rules/no-readonly -- The exported interface preserves declaration merging and immutable options.
-  readonly contentSecurityPolicy?: ContentSecurityPolicy
-}
-
 export class ConfigError extends Data.TaggedError('ConfigError')<{ message?: string }> {
   public constructor(message?: string) {
     // oxlint-disable-next-line rules/no-empty-object -- Data.TaggedError requires an object payload even when message is omitted.
@@ -71,6 +52,56 @@ const HstsFields = Schema.Struct({
   maxAge: HstsMaxAge,
   preload: Schema.NullishOr(Schema.Boolean),
 })
+
+export const HstsConfigSchema = Schema.Struct({
+  includeSubDomains: Schema.optionalKey(Schema.Boolean),
+  maxAge: Schema.Number,
+  preload: Schema.optionalKey(Schema.Boolean),
+})
+
+/** Static CSP only. Generate application-specific randomness outside this module. */
+export const ContentSecurityPolicySchema = Schema.Struct({
+  'base-uri': Schema.optionalKey(Schema.Array(Schema.String)),
+  'block-all-mixed-content': Schema.optionalKey(Schema.Array(Schema.String)),
+  'child-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'connect-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'default-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'font-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'form-action': Schema.optionalKey(Schema.Array(Schema.String)),
+  'frame-ancestors': Schema.optionalKey(Schema.Array(Schema.String)),
+  'frame-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'img-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'manifest-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'media-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'object-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  sandbox: Schema.optionalKey(Schema.Array(Schema.String)),
+  'script-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'script-src-attr': Schema.optionalKey(Schema.Array(Schema.String)),
+  'script-src-elem': Schema.optionalKey(Schema.Array(Schema.String)),
+  'style-src': Schema.optionalKey(Schema.Array(Schema.String)),
+  'style-src-attr': Schema.optionalKey(Schema.Array(Schema.String)),
+  'style-src-elem': Schema.optionalKey(Schema.Array(Schema.String)),
+  'upgrade-insecure-requests': Schema.optionalKey(Schema.Array(Schema.String)),
+  'worker-src': Schema.optionalKey(Schema.Array(Schema.String)),
+})
+export type ContentSecurityPolicy = typeof ContentSecurityPolicySchema.Type
+
+const DisabledPolicy = Schema.Literal(false)
+const FrameOptionsConfig = Schema.Union([FrameOptions, DisabledPolicy])
+const ReferrerPolicyConfig = Schema.Union([ReferrerPolicy, DisabledPolicy])
+const CrossOriginOpenerPolicyConfig = Schema.Union([CrossOriginOpenerPolicy, DisabledPolicy])
+const CrossOriginResourcePolicyConfig = Schema.Union([CrossOriginResourcePolicy, DisabledPolicy])
+
+export const ConfigSchema = Schema.Struct({
+  contentSecurityPolicy: Schema.optionalKey(ContentSecurityPolicySchema),
+  crossOriginOpenerPolicy: Schema.optionalKey(CrossOriginOpenerPolicyConfig),
+  crossOriginResourcePolicy: Schema.optionalKey(CrossOriginResourcePolicyConfig),
+  frameOptions: Schema.optionalKey(FrameOptionsConfig),
+  /** Opt in only when the deployment is HTTPS-only. maxAge is an integer number of seconds. */
+  hsts: Schema.optionalKey(HstsConfigSchema),
+  referrerPolicy: Schema.optionalKey(ReferrerPolicyConfig),
+})
+export type Config = typeof ConfigSchema.Type
 
 const decodeCspDirective = Schema.decodeUnknownOption(CspDirectiveName)
 const decodeCspToken = Schema.decodeUnknownOption(CspToken)

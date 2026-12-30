@@ -51,6 +51,20 @@ describe('date validators on Web responses', () => {
     const invalid = await request('Thu, 01 Jan 2025 00:00:00 GMT')
     expect(invalid.status).toBe(200)
   })
+
+  test('gives a matching If-Match precedence over an older If-Unmodified-Since in HTTP responses', async () => {
+    const response = HttpServerResponse.text('body', {
+      headers: { etag: '"current"', 'last-modified': 'Wed, 01 Jan 2025 00:00:00 GMT' },
+    })
+    const handler = validatingHandler(response, 0)
+    const baseHeaders = { 'if-unmodified-since': 'Tue, 31 Dec 2024 00:00:00 GMT' }
+    const matched = await handler(new Request(url, { headers: { ...baseHeaders, 'if-match': '"current"' } }))
+    expect(matched.status).toBe(200)
+    await expect(matched.text()).resolves.toBe('body')
+    const outdated = await handler(new Request(url, { headers: baseHeaders }))
+    expect(outdated.status).toBe(412)
+    await expect(outdated.text()).resolves.toBe('')
+  })
 })
 
 describe('conditional response metadata', () => {

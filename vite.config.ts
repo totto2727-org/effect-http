@@ -26,7 +26,7 @@ export default defineConfig({
   lint: {
     ...preset,
     globals: { FormData: 'readonly', Request: 'readonly' },
-    ignorePatterns,
+    ignorePatterns: [...ignorePatterns, '.agents/skills/**'],
     options: { ...preset.options, typeCheck: true },
   },
   pack: {
@@ -37,8 +37,13 @@ export default defineConfig({
       cacheControl: 'src/cache-control.ts',
       conditionalRequest: 'src/conditional-request.ts',
       csrf: 'src/csrf.ts',
+      ipRestriction: 'src/ip-restriction.ts',
+      requestId: 'src/request-id.ts',
       responseCache: 'src/response-cache.ts',
       secureHeaders: 'src/secure-headers.ts',
+      serverTiming: 'src/server-timing.ts',
+      signedCookies: 'src/signed-cookies.ts',
+      trailingSlash: 'src/trailing-slash.ts',
     },
     format: ['esm'],
     platform: 'neutral',
